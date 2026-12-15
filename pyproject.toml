@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "upam-memory"
+version = "0.1.0"
+description = "Universal Personal Agent Memory: a local-first, model-agnostic rest stop for agent memory"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "UPAM contributors" }]
+keywords = ["agent", "memory", "mcp", "local-first", "obsidian"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Libraries",
+]
+dependencies = []
+
+[project.scripts]
+upam = "upam.cli:main"
+upam-mcp = "upam.mcp:main"
+
+[tool.setuptools.packages.find]
+include = ["upam*"]
+
+[tool.setuptools.package-data]
+upam = [
+  "templates/*",
+  "templates/共识/*",
+  "templates/留言/*",
+  "templates/整理者/*",
+  "templates/整理者/工作记录/*",
+  "templates/整理者/判断案例/*",
+]

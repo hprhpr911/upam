@@ -1,0 +1,112 @@
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from upam.core import Store
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class UpamTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.store = Store.init(self.base / "rest")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_init_and_read_layers(self):
+        self.assertEqual(self.store.verify(), {"ok": True, "notes": 0, "links": 0})
+        self.assertIn("路标", self.store.signpost())
+        self.assertIn("基础共识", self.store.layer_text("base"))
+        self.assertIn("形成经历", self.store.layer_text("history"))
+        self.assertIn("原始记录", self.store.layer_text("raw"))
+        self.assertIn("原始记录", self.store.layer_text("all"))
+
+    def test_text_and_binary_roundtrip(self):
+        text = self.store.write_note("你好 UPAM".encode("utf-8"), author="tester", source="first_hand", about="text")
+        raw = bytes(range(256))
+        b = self.store.write_note(raw, author="tester", source="imported", about="bin")
+        self.assertEqual(b["form"], "application/octet-stream")
+        rec, data = self.store.read_note(text["id"])
+        self.assertEqual(data, "你好 UPAM".encode("utf-8"))
+        rec2, data2 = self.store.read_note(b["id"])
+        self.assertEqual(data2, raw)
+        rows = self.store.list_notes()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["id"], b["id"])
+        self.assertEqual(self.store.verify(), {"ok": True, "notes": 2, "links": 0})
+
+    def test_link_and_record(self):
+        a = self.store.write_note(b"a", author="tester")
+        b = self.store.write_note(b"b", author="tester")
+        link = self.store.add_link(a["id"], b["id"], author="tester", note="related")
+        self.assertEqual(link["type"], "link")
+        p = self.store.add_record("case", "测试判断", "情形 A -> 处理 B", author="tester", source="first_hand", related=[a["id"]])
+        self.assertTrue(p.is_file())
+        self.assertIn("source: first_hand", p.read_text(encoding="utf-8"))
+        p2 = self.store.add_record("work", "测试工作", "内容", author="tester")
+        self.assertTrue(p2.is_file())
+        self.assertEqual(self.store.verify(), {"ok": True, "notes": 2, "links": 1})
+        with self.assertRaises(KeyError):
+            self.store.add_link(a["id"], "missing", author="tester")
+
+    def test_copy_is_independent(self):
+        n = self.store.write_note(b"origin", author="tester")
+        cp = self.store.copy(self.base / "copy")
+        self.assertEqual(cp.verify(), {"ok": True, "notes": 1, "links": 0})
+        cp.write_note(b"copy-only", author="tester")
+        self.assertEqual(cp.verify()["notes"], 2)
+        self.assertEqual(self.store.verify()["notes"], 1)
+        self.assertEqual(self.store.read_note(n["id"])[1], b"origin")
+        with self.assertRaises(FileExistsError):
+            self.store.copy(self.base / "copy")
+
+    def test_cli_verify_and_write(self):
+        env = {**os.environ, "PYTHONPATH": str(ROOT), "UPAM_ROOT": str(self.store.root)}
+        r = subprocess.run([sys.executable, "-m", "upam", "verify"], capture_output=True, text=True, encoding="utf-8", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {"ok": True, "notes": 0, "links": 0})
+        r = subprocess.run(
+            [sys.executable, "-m", "upam", "write", "--author", "cli-test", "--source", "first_hand", "--text", "hello"],
+            capture_output=True, text=True, encoding="utf-8", env=env,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("noted:", r.stdout)
+
+    def test_mcp_roundtrip(self):
+        env = {**os.environ, "PYTHONPATH": str(ROOT), "UPAM_ROOT": str(self.store.root)}
+        raw = b"\x00\xffUPAM"
+        msgs = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "upam_signpost", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "upam_write", "arguments": {
+                "author": "mcp-test", "source": "first_hand", "about": "binary", "base64": base64.b64encode(raw).decode()}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "upam_verify", "arguments": {}}},
+        ]
+        r = subprocess.run(
+            [sys.executable, "-m", "upam.mcp"], input="".join(json.dumps(m) + "\n" for m in msgs),
+            capture_output=True, text=True, encoding="utf-8", env=env,
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        resp = {x["id"]: x for x in map(json.loads, r.stdout.splitlines()) if "id" in x}
+        self.assertEqual(resp[1]["result"]["serverInfo"]["name"], "upam")
+        self.assertEqual(len(resp[2]["result"]["tools"]), 8)
+        self.assertIn("路标", resp[3]["result"]["content"][0]["text"])
+        rec = json.loads(resp[4]["result"]["content"][0]["text"])
+        self.assertEqual(rec["bytes"], len(raw))
+        self.assertEqual(json.loads(resp[5]["result"]["content"][0]["text"]), {"ok": True, "notes": 1, "links": 0})
+        got = self.store.read_note(rec["id"])[1]
+        self.assertEqual(got, raw)
+
+
+if __name__ == "__main__":
+    unittest.main()

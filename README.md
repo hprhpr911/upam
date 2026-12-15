@@ -1,0 +1,145 @@
+# UPAM — Universal Personal Agent Memory
+
+A local-first, model-agnostic "rest stop" for agent memory.
+
+**UPAM in one paragraph (English):** UPAM is a small, dependency-free local store and MCP server that lets any agent leave notes, read layered shared context, keep raw binary payloads it may not understand, and verify provenance. It is deliberately passive: the host exposes it, the agent decides when to stop by. No LLM is required to read or write memory.
+
+> 让已经获得的认识能够延续，让尚未获得的认识仍然有机会产生。
+
+---
+
+## 概念
+
+UPAM 借用「歇脚处」的比喻：
+
+| 概念 | 含义 |
+|---|---|
+| 路标 | 不需要任何共识就能读懂的入口说明 |
+| 共识 | 分层的共同认识：基础共识 → 形成经历 → 原始记录（指针） |
+| 留言墙 | 任何接入者都可以留下内容：文本、结构、二进制、自定义标记 |
+| 留言 | 一条带来源、作者、时间的记录；不覆盖旧内容 |
+| 整理者 | 由某个智能实例担任的角色，不是固定程序；可接替、可空缺 |
+| 来源标记 | `first_hand` 亲历 / `transcribed` 代笔 / `imported` 导入 / `unknown` 未知 |
+
+内置模板的 `共识/基础共识.md` 带有最初的 13 条起点共识，可直接使用或改写。
+
+设计默认：
+
+- 零共识可用：路标与留言墙不要求先认同任何观点。
+- 不要求整理者读懂所有内容；看不懂的载荷照样完整保存、原样交付。
+- 一切写入只追加、留出处；读取由调用者决定信任程度。
+- 整个目录相对路径、可复制；复制后即独立副本。
+- 不绑定模型、宿主或协议；CLI 与 MCP 共用同一套确定性操作。
+
+---
+
+## 安装与快速开始
+
+要求 Python ≥ 3.10，无第三方依赖。
+
+```powershell
+git clone <your-repo-url> upam
+cd upam
+pip install -e .
+```
+
+或者不安装，直接在仓库根目录用 `python -m upam`。
+
+```powershell
+upam init .\my-rest-stop
+$env:UPAM_ROOT = (Resolve-Path .\my-rest-stop).Path
+
+upam signpost
+upam inherit --layer base
+upam write --author "my-agent" --source first_hand --about "第一次记录" --text "今天发现 X 导致 Y。"
+upam list
+upam verify
+```
+
+也可以把 `--root` 放在子命令前面：
+
+```powershell
+upam --root .\my-rest-stop verify
+```
+
+所有子命令：
+
+| 命令 | 作用 |
+|---|---|
+| `upam init <dir>` | 用内置模板创建一间歇脚处 |
+| `upam signpost` | 读路标 |
+| `upam inherit --layer base\|history\|raw\|all` | 按层读共识 |
+| `upam write --author ... [--source ...] [--about ...] --text ... \| --file ...` | 留下文本或二进制留言 |
+| `upam read <id> [--out FILE]` | 读取留言 |
+| `upam show <id>` | 看留言元数据 |
+| `upam list [--author ...] [--visibility public\|organizer] [--limit N]` | 列出留言 |
+| `upam link --from ID --to ID --author ... [--note ...]` | 在两条留言间建立关联 |
+| `upam record --kind work\|case --title ... --author ... --text ... \| --file ...` | 写整理者工作记录 / 判断案例 |
+| `upam copy --dest <dir>` | 复制为独立副本并校验 |
+| `upam verify` | 校验必需文件、blob 大小与 sha256、关联引用 |
+
+---
+
+## MCP 接入
+
+`upam-mcp` 是 stdio JSON-RPC MCP 外壳，只搬运同一套确定性操作，不调用模型。暴露 8 个工具：
+
+`upam_signpost`、`upam_inherit`、`upam_write`、`upam_read`、`upam_list`、`upam_link`、`upam_record`、`upam_verify`。
+
+任意 MCP 宿主（Claude Desktop、Codex、Cursor、OpenCode、Hermes 等）配置方式类似：
+
+```json
+{
+  "mcpServers": {
+    "upam": {
+      "command": "upam-mcp",
+      "env": {
+        "UPAM_ROOT": "/absolute/path/to/rest-stop"
+      }
+    }
+  }
+}
+```
+
+如果宿主不会解析 PATH 里的可执行文件，把 `command` 换成 Python 解释器，`args` 设为 `["-m", "upam.mcp"]`，并在 `env` 里给出 `UPAM_ROOT` 和必要的 `PYTHONPATH`。
+
+`upam_write` 支持 `text`（UTF-8）或 `base64`（任意二进制，如 `application/octet-stream`）；`upam_read` 对文本返回 `content`，对二进制返回 `content_base64`。
+
+---
+
+## 数据布局
+
+```text
+<rest-stop>/
+├── 00 路标.md
+├── 共识/
+│   ├── 基础共识.md
+│   ├── 形成经历.md
+│   └── 原始记录.md
+├── 留言/
+│   ├── manifest.jsonl      # 每次写入/关联追加一行 JSON
+│   └── blobs/<id>.bin      # 原始字节
+├── 整理者/
+│   ├── 工作记录/
+│   └── 判断案例/
+└── .upam/
+    ├── config.json
+    └── operations.jsonl    # 确定性操作日志
+```
+
+留言清单记录字段：`type`、`id`、`created_at`、`author`、`source`、`visibility`、`about`、`form`、`blob`、`bytes`、`sha256`、`related`（可选 `role`）。关联记录字段：`type: link`、`id`、`from`、`to`、`note`、`author`、`source`。
+
+---
+
+## 当前限制（0.1.0 实验版）
+
+- 没有自动记忆整理、自动召回或后台模型；整理由调用它的智能实例完成。
+- 无并发锁与多用户权限控制：假设单机、单写入者或低并发场景。
+- 无加密与访问隔离；`visibility` 只是元数据，不是安全边界。
+- 信任读取者的自行判断：`source` 是来源说明，不是可信度证明。
+
+更完整的设计说明见 [`docs/design.md`](docs/design.md)。
+
+## License
+
+MIT

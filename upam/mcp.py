@@ -1,0 +1,222 @@
+"""UPAM MCP stdio shell: JSON-RPC over line-delimited stdin/stdout. No model calls."""
+from __future__ import annotations
+
+import base64
+import json
+import sys
+
+from .core import Store
+
+TOOLS = [
+    {
+        "name": "upam_signpost",
+        "description": "读取 UPAM 路标（零共识可用）。",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "upam_inherit",
+        "description": "按层读取共识：base 基础共识 / history 形成经历 / raw 原始记录 / all。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"layer": {"type": "string", "enum": ["base", "history", "raw", "all"], "default": "base"}},
+        },
+    },
+    {
+        "name": "upam_write",
+        "description": "在留言区留下一条内容（text 或 base64 二选一），记录作者、来源与时间，不覆盖旧内容。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "base64": {"type": "string"},
+                "author": {"type": "string"},
+                "source": {"type": "string", "enum": ["first_hand", "transcribed", "imported", "unknown"], "default": "unknown"},
+                "about": {"type": "string"},
+                "visibility": {"type": "string", "enum": ["public", "organizer"], "default": "public"},
+                "form": {"type": "string"},
+                "role": {"type": "string"},
+                "related": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["author"],
+        },
+    },
+    {
+        "name": "upam_read",
+        "description": "按 id 读取一条留言；文本返回 content，二进制返回 content_base64，同时附完整元数据。",
+        "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+    },
+    {
+        "name": "upam_list",
+        "description": "列出留言区的最新留言，可按作者或可见范围过滤。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "author": {"type": "string"},
+                "visibility": {"type": "string", "enum": ["public", "organizer"]},
+                "limit": {"type": "integer", "default": 20},
+            },
+        },
+    },
+    {
+        "name": "upam_link",
+        "description": "在两条已有留言之间建立一条带说明和来源的关联。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "from_id": {"type": "string"},
+                "to_id": {"type": "string"},
+                "author": {"type": "string"},
+                "note": {"type": "string"},
+                "source": {"type": "string", "enum": ["first_hand", "transcribed", "imported", "unknown"], "default": "unknown"},
+            },
+            "required": ["from_id", "to_id", "author"],
+        },
+    },
+    {
+        "name": "upam_record",
+        "description": "写入整理者工作记录（work）或判断案例（case），保留作者、来源、时间。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {"type": "string", "enum": ["work", "case"]},
+                "title": {"type": "string"},
+                "text": {"type": "string"},
+                "author": {"type": "string"},
+                "source": {"type": "string", "enum": ["first_hand", "transcribed", "imported", "unknown"], "default": "unknown"},
+                "related": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["kind", "title", "text", "author"],
+        },
+    },
+    {
+        "name": "upam_verify",
+        "description": "校验 UPAM 必需文件、留言 blob 的大小与 sha256、关联引用是否完整。",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+]
+
+
+def call_tool(store: Store, name: str, args: dict) -> str:
+    if name == "upam_signpost":
+        return store.signpost()
+    if name == "upam_inherit":
+        return store.layer_text(str(args.get("layer") or "base"))
+    if name == "upam_write":
+        if args.get("base64"):
+            data = base64.b64decode(args["base64"], validate=True)
+        elif args.get("text") is not None:
+            data = str(args["text"]).encode("utf-8")
+        else:
+            raise ValueError("provide text or base64")
+        rec = store.write_note(
+            data,
+            author=str(args.get("author") or ""),
+            source=str(args.get("source") or "unknown"),
+            about=str(args.get("about") or ""),
+            visibility=str(args.get("visibility") or "public"),
+            form=args.get("form"),
+            related=list(args.get("related") or []),
+            role=args.get("role"),
+        )
+        return json.dumps(rec, ensure_ascii=False)
+    if name == "upam_read":
+        rec, data = store.read_note(str(args.get("id") or ""))
+        out: dict = {"meta": rec}
+        if str(rec.get("form", "")).startswith("text/"):
+            try:
+                out["content"] = data.decode("utf-8")
+            except UnicodeDecodeError:
+                out["content_base64"] = base64.b64encode(data).decode("ascii")
+        else:
+            out["content_base64"] = base64.b64encode(data).decode("ascii")
+        return json.dumps(out, ensure_ascii=False)
+    if name == "upam_list":
+        rows = store.list_notes(
+            author=args.get("author"),
+            visibility=args.get("visibility"),
+            limit=int(args.get("limit") or 20),
+        )
+        keep = ("id", "created_at", "author", "role", "source", "visibility", "about", "form", "bytes")
+        return json.dumps([{k: r.get(k) for k in keep if r.get(k) is not None} for r in rows], ensure_ascii=False, indent=1)
+    if name == "upam_link":
+        rec = store.add_link(
+            str(args.get("from_id") or ""),
+            str(args.get("to_id") or ""),
+            author=str(args.get("author") or ""),
+            note=str(args.get("note") or ""),
+            source=str(args.get("source") or "unknown"),
+        )
+        return json.dumps(rec, ensure_ascii=False)
+    if name == "upam_record":
+        path = store.add_record(
+            str(args.get("kind") or ""),
+            str(args.get("title") or ""),
+            str(args.get("text") or ""),
+            author=str(args.get("author") or ""),
+            source=str(args.get("source") or "unknown"),
+            related=list(args.get("related") or []),
+        )
+        return json.dumps({"recorded": path.relative_to(store.root).as_posix()}, ensure_ascii=False)
+    if name == "upam_verify":
+        return json.dumps(store.verify(), ensure_ascii=False)
+    raise KeyError(f"unknown tool: {name}")
+
+
+def send(obj: dict) -> None:
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def main() -> int:
+    for s in (sys.stdin, sys.stdout):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:  # noqa: BLE001
+            pass
+    store = Store()
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(req, dict):
+            continue
+        method = req.get("method")
+        rid = req.get("id")
+        if method == "initialize":
+            proto = (req.get("params") or {}).get("protocolVersion") or "2025-06-18"
+            send({
+                "jsonrpc": "2.0",
+                "id": rid,
+                "result": {
+                    "protocolVersion": proto,
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "upam", "version": "0.1.0"},
+                },
+            })
+        elif method == "notifications/initialized":
+            continue
+        elif method == "ping":
+            send({"jsonrpc": "2.0", "id": rid, "result": {}})
+        elif method == "tools/list":
+            send({"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}})
+        elif method == "tools/call":
+            p = req.get("params") or {}
+            name = p.get("name")
+            args = p.get("arguments") or {}
+            try:
+                text = call_tool(store, str(name), args)
+                result = {"content": [{"type": "text", "text": text}], "isError": False}
+            except Exception as e:  # noqa: BLE001
+                result = {"content": [{"type": "text", "text": f"{type(e).__name__}: {e}"}], "isError": True}
+            send({"jsonrpc": "2.0", "id": rid, "result": result})
+        elif rid is not None:
+            send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"method not found: {method}"}})
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

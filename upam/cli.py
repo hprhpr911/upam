@@ -1,0 +1,166 @@
+"""Command line interface for UPAM. Deterministic only."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from .core import SOURCES, VISIBILITIES, Store
+
+
+def _split_ids(s: str | None) -> list[str]:
+    return [x.strip() for x in (s or "").split(",") if x.strip()]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="upam",
+        description="UPAM 基础能力层：确定性读写、来源记录、复制与校验，不调用模型。",
+    )
+    ap.add_argument("--root", default=None, help="歇脚处根目录（默认取 UPAM_ROOT 或当前目录）")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("init", help="用内置模板创建一间新的歇脚处")
+    p.add_argument("path")
+
+    sub.add_parser("signpost", help="读路标")
+
+    p = sub.add_parser("inherit", help="按层读共识")
+    p.add_argument("--layer", choices=["base", "history", "raw", "all"], default="base")
+
+    p = sub.add_parser("write", help="在留言区留下一条内容")
+    p.add_argument("--author", default=os.environ.get("UPAM_AUTHOR", ""))
+    p.add_argument("--source", choices=SOURCES, default="unknown")
+    p.add_argument("--about", default="")
+    p.add_argument("--visibility", choices=VISIBILITIES, default="public")
+    p.add_argument("--form", default=None)
+    p.add_argument("--role", default=None)
+    p.add_argument("--related", default="")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--text")
+    g.add_argument("--file")
+
+    p = sub.add_parser("read", help="读取留言")
+    p.add_argument("id")
+    p.add_argument("--out")
+
+    p = sub.add_parser("show", help="查看留言元数据")
+    p.add_argument("id")
+
+    p = sub.add_parser("list", help="列出留言")
+    p.add_argument("--author")
+    p.add_argument("--visibility", choices=VISIBILITIES)
+    p.add_argument("--limit", type=int, default=20)
+
+    p = sub.add_parser("link", help="在两条已有留言间建立关联")
+    p.add_argument("--from", dest="from_id", required=True)
+    p.add_argument("--to", dest="to_id", required=True)
+    p.add_argument("--author", required=True)
+    p.add_argument("--note", default="")
+    p.add_argument("--source", choices=SOURCES, default="unknown")
+
+    p = sub.add_parser("record", help="写整理者工作记录或判断案例")
+    p.add_argument("--kind", choices=["work", "case"], required=True)
+    p.add_argument("--title", required=True)
+    p.add_argument("--author", required=True)
+    p.add_argument("--source", choices=SOURCES, default="unknown")
+    p.add_argument("--related", default="")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--text")
+    g.add_argument("--file")
+
+    p = sub.add_parser("copy", help="复制为独立副本并校验")
+    p.add_argument("--dest", required=True)
+
+    sub.add_parser("verify", help="校验必需文件、blob 与关联引用")
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:  # noqa: BLE001
+            pass
+    ap = build_parser()
+    a = ap.parse_args(argv)
+
+    if a.cmd == "init":
+        store = Store.init(a.path)
+        print(json.dumps({"initialized": str(store.root)}, ensure_ascii=False))
+        return 0
+
+    store = Store(a.root)
+
+    if a.cmd == "signpost":
+        sys.stdout.write(store.signpost())
+        return 0
+    if a.cmd == "inherit":
+        sys.stdout.write(store.layer_text(a.layer))
+        return 0
+    if a.cmd == "write":
+        if a.text is not None:
+            data = a.text.encode("utf-8")
+        elif a.file:
+            data = Path(a.file).read_bytes()
+        else:
+            data = sys.stdin.buffer.read()
+        rec = store.write_note(
+            data,
+            author=a.author,
+            source=a.source,
+            about=a.about,
+            visibility=a.visibility,
+            form=a.form,
+            related=_split_ids(a.related),
+            role=a.role,
+        )
+        print(f"noted: {rec['id']} | bytes={rec['bytes']} | source={rec['source']} | sha256={rec['sha256']}")
+        return 0
+    if a.cmd == "read":
+        rec, data = store.read_note(a.id)
+        if a.out:
+            Path(a.out).write_bytes(data)
+            print(f"saved: {a.out} | bytes={len(data)}")
+        elif str(rec.get("form", "")).startswith("text/"):
+            sys.stdout.write(data.decode("utf-8", errors="replace"))
+        else:
+            sys.stdout.buffer.write(data)
+            sys.stdout.buffer.flush()
+        return 0
+    if a.cmd == "show":
+        print(json.dumps(store.find(a.id), ensure_ascii=False, indent=2))
+        return 0
+    if a.cmd == "list":
+        rows = store.list_notes(author=a.author, visibility=a.visibility, limit=a.limit)
+        if not rows:
+            print("no notes")
+            return 0
+        for r in rows:
+            print(
+                f"{r['id']} | {r['created_at']} | {r['author']} | {r['source']} | "
+                f"{r['visibility']} | {r['bytes']}B | {r.get('about', '')}"
+            )
+        return 0
+    if a.cmd == "link":
+        rec = store.add_link(a.from_id, a.to_id, author=a.author, note=a.note, source=a.source)
+        print(f"linked: {rec['id']} | {a.from_id} -> {a.to_id}")
+        return 0
+    if a.cmd == "record":
+        text = a.text if a.text is not None else Path(a.file).read_text(encoding="utf-8")
+        path = store.add_record(
+            a.kind, a.title, text, author=a.author, source=a.source, related=_split_ids(a.related)
+        )
+        print(f"recorded: {path.relative_to(store.root).as_posix()}")
+        return 0
+    if a.cmd == "copy":
+        cp = store.copy(a.dest)
+        print(f"copied: {cp.root}")
+        print(json.dumps(cp.verify(), ensure_ascii=False))
+        return 0
+    if a.cmd == "verify":
+        print(json.dumps(store.verify(), ensure_ascii=False))
+        return 0
+    return 2
