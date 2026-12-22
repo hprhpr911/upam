@@ -69,6 +69,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p.add_argument("--links", action="store_true", help="包含双向关联、所回应的关联及回应 ID")
 
+    p = sub.add_parser("trace", help="双向追溯留言、关联、回应及本地归整记录")
+    p.add_argument("id")
+    p.add_argument("--depth", type=int, default=4, help="最多走几步，经过一条关联到另一端需两步")
+
     p = sub.add_parser("list", help="列出留言")
     p.add_argument("--author")
     p.add_argument("--visibility", choices=VISIBILITIES)
@@ -181,6 +185,13 @@ def main(argv: list[str] | None = None) -> int:
         if a.links:
             rec["links"] = store.links_for(a.id)
         print(json.dumps(rec, ensure_ascii=False, indent=2))
+        return 0
+    if a.cmd == "trace":
+        try:
+            result = store.trace(a.id, a.depth)
+        except (ValueError, KeyError) as exc:
+            ap.error(str(exc))
+        print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     if a.cmd == "list":
         rows = store.list_notes(author=a.author, visibility=a.visibility, limit=a.limit)

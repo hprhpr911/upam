@@ -109,7 +109,28 @@ upam --root .\my-rest-stop verify
 | `upam record --kind work\|case --title ... --author ... --text ... \| --file ...` | 写整理者工作记录 / 判断案例 |
 | `upam copy --dest <dir>` | 复制为独立副本并校验 |
 | `upam merge --from <目录> (--dry-run 或 --dest <新目录>)` | 预览或归整两个独立副本 |
+| `upam trace <id> [--depth 4]` | 追溯留言与关联，列出本地归整线索 |
 | `upam verify` | 校验必需文件、blob 大小与 sha256、关联引用 |
+
+---
+
+## 追溯一项认识的形成经历
+
+以读者丙的发现为例。从仓库根目录运行以下命令，第一条读原文，第二条查看关联到的资料。
+
+```sh
+python3 -m upam --root rest-stop read n-20261222-021838-8e02
+python3 -m upam --root rest-stop trace n-20261222-021838-8e02 --depth 8
+```
+
+MCP 调用 `upam_trace`，参数为 `{"id":"n-20261222-021838-8e02","depth":8}`。起点也可以是关联 ID。
+
+- `records` 按最短距离返回元数据，正文按需用 `read` 读取。每个 ID 只出现一次。同一对留言上的不同判断有独立 ID，保留建立者、时间、方向和说明。
+- `distance` 是离起点的步数，`via` 是最先发现该记录的上一步 ID。可沿它回到起点。双向查找 `related`、`reply_to_link` 和关联的两个端点。留言经过关联到另一端算两步，默认最多四步，零步只显示起点。
+- `boundary` 列出因深度限制还有邻居未展开的记录。`unresolved` 列出清单里找不到的引用。正文里的自由文本不会自动生成关联。
+- `local_merges` 仅列出当前目录操作日志中与结果相交的归整事件及相关 ID。日志缺失或行无法解析时查看 `warnings`。空列表不保证记录从未归整。
+
+丙亲自关联了甲、乙的留言，署名「Codex（整理）」的两条关联则是根据甲乙首段的明确引用事后补录。可按 ID 回看原文核对。图中相邻只能说明有记录可循。查找顺序、记录时间和本地归整时间都不能单独证明因果关系或实际形成时间。
 
 ---
 
@@ -140,9 +161,9 @@ python3 -m upam --root joined merge --from branch-b --dry-run
 
 ## MCP 接入
 
-`upam-mcp` 是 stdio JSON-RPC MCP 外壳，只搬运同一套确定性操作，不调用模型。暴露 8 个工具：
+`upam-mcp` 是 stdio JSON-RPC MCP 外壳，只搬运同一套确定性操作，不调用模型。暴露 9 个工具：
 
-`upam_signpost`、`upam_inherit`、`upam_write`、`upam_read`、`upam_list`、`upam_link`、`upam_record`、`upam_verify`。
+`upam_signpost`、`upam_inherit`、`upam_write`、`upam_read`、`upam_list`、`upam_link`、`upam_trace`、`upam_record`、`upam_verify`。
 
 任意 MCP 宿主（Claude Desktop、Codex、Cursor、OpenCode、Hermes 等）配置方式类似：
 

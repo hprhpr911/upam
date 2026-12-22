@@ -159,7 +159,9 @@ class UpamTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         resp = {x["id"]: x for x in map(json.loads, r.stdout.splitlines()) if "id" in x}
         self.assertEqual(resp[1]["result"]["serverInfo"]["name"], "upam")
-        self.assertEqual(len(resp[2]["result"]["tools"]), 8)
+        names = [t["name"] for t in resp[2]["result"]["tools"]]
+        self.assertEqual(len(names), 9)
+        self.assertIn("upam_trace", names)
         self.assertIn("路标", resp[3]["result"]["content"][0]["text"])
         rec = json.loads(resp[4]["result"]["content"][0]["text"])
         self.assertEqual(rec["bytes"], len(raw))

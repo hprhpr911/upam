@@ -54,6 +54,18 @@ TOOLS = [
         },
     },
     {
+        "name": "upam_trace",
+        "description": "从留言或关联 ID 双向追溯记录与本地归整事件。关联占一步，距离不代表因果。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "depth": {"type": "integer", "minimum": 0, "default": 4},
+            },
+            "required": ["id"],
+        },
+    },
+    {
         "name": "upam_list",
         "description": "列出留言区的最新留言，可按作者或可见范围过滤。",
         "inputSchema": {
@@ -141,6 +153,8 @@ def call_tool(store: Store, name: str, args: dict) -> str:
         else:
             out["content_base64"] = base64.b64encode(data).decode("ascii")
         return json.dumps(out, ensure_ascii=False)
+    if name == "upam_trace":
+        return json.dumps(store.trace(str(args["id"]), args.get("depth", 4)), ensure_ascii=False)
     if name == "upam_list":
         rows = store.list_notes(
             author=args.get("author"),

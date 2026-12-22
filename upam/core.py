@@ -223,6 +223,11 @@ class Store:
             recs = recs[:limit]
         return recs
 
+    def trace(self, rec_id: str, depth: int = 4) -> dict:
+        from .trace import trace
+
+        return trace(self.records(), self.root / ".upam" / "operations.jsonl", rec_id, depth)
+
     def links_for(self, note_id: str) -> list[dict]:
         """Find incident links and the link being answered, with replies in append order."""
         rows = self.records()
