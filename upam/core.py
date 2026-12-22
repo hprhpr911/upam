@@ -156,6 +156,7 @@ class Store:
         form: str | None = None,
         related: list[str] | None = None,
         role: str | None = None,
+        reply_to_link: str | None = None,
     ) -> dict:
         if not author:
             raise ValueError("author is required")
@@ -164,6 +165,11 @@ class Store:
         if visibility not in VISIBILITIES:
             raise ValueError(f"visibility must be one of {VISIBILITIES}")
         self._ensure_dirs()
+        if reply_to_link is not None:
+            if not isinstance(reply_to_link, str) or not any(
+                r.get("type") == "link" and r.get("id") == reply_to_link for r in self.records()
+            ):
+                raise ValueError(f"reply_to_link must reference an existing link: {reply_to_link}")
         nid = new_id("n")
         rel = f"blobs/{nid}.bin"
         (self.root / "留言" / rel).write_bytes(data)
@@ -181,6 +187,8 @@ class Store:
             "sha256": hashlib.sha256(data).hexdigest(),
             "related": list(related or []),
         }
+        if reply_to_link is not None:
+            rec["reply_to_link"] = reply_to_link
         if role:
             rec["role"] = role
         self._append_manifest(rec)
@@ -216,11 +224,23 @@ class Store:
         return recs
 
     def links_for(self, note_id: str) -> list[dict]:
-        """Return explicit links in either direction, preserving manifest order."""
-        return [
-            row for row in self.records()
-            if row.get("type") == "link" and note_id in (row.get("from"), row.get("to"))
-        ]
+        """Find incident links and the link being answered, with replies in append order."""
+        rows = self.records()
+        replies: dict[str, list[str]] = {}
+        for row in rows:
+            if row.get("type") == "note" and "reply_to_link" in row:
+                replies.setdefault(row["reply_to_link"], []).append(row["id"])
+
+        result = []
+        for row in rows:
+            if row.get("type") != "link":
+                continue
+            ids = replies.get(row["id"], [])
+            if note_id in (row["from"], row["to"], row["id"]) or note_id in ids:
+                if ids:
+                    row["reply_ids"] = ids
+                result.append(row)
+        return result
 
     def add_link(self, from_id: str, to_id: str, *, author: str, note: str = "", source: str = "unknown") -> dict:
         note_ids = {r.get("id") for r in self.records() if r.get("type") == "note"}
@@ -322,8 +342,13 @@ class Store:
                 except Exception as e:  # noqa: BLE001
                     errors.append(f"manifest line {i}: {e}")
             note_ids = {r.get("id") for r in recs if r.get("type") == "note"}
+            seen_links: set[str] = set()
             for r in recs:
                 if r.get("type") == "note":
+                    if "reply_to_link" in r:
+                        target = r["reply_to_link"]
+                        if not isinstance(target, str) or target not in seen_links:
+                            errors.append(f"note {r.get('id')} invalid reply_to_link: {target}")
                     notes += 1
                     bp = self.root / "留言" / str(r.get("blob", ""))
                     if not bp.is_file():
@@ -336,6 +361,11 @@ class Store:
                         errors.append(f"sha mismatch {r.get('id')}")
                 elif r.get("type") == "link":
                     links += 1
+                    link_id = r.get("id")
+                    if not isinstance(link_id, str) or not link_id or link_id in seen_links:
+                        errors.append(f"invalid or duplicate link id: {link_id}")
+                    else:
+                        seen_links.add(link_id)
                     for k in ("from", "to"):
                         if r.get(k) not in note_ids:
                             errors.append(f"link {r.get('id')} {k} missing: {r.get(k)}")

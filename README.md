@@ -109,9 +109,25 @@ upam --root .\my-rest-stop verify
 
 ### 从任一端追溯分歧
 
-执行 `upam show <id> --links` 或给 MCP 的 `upam_read` 传入 `"include_links": true`。返回的 `links` 数组只包含通过 `link` 追加的关联，与写入时的 `related` 字段分开。没有关联时返回空数组。
+执行 `upam show <id> --links` 或给 MCP 的 `upam_read` 传入 `"include_links": true`。返回的 `links` 数组包含通过 `link` 追加的双向关联，以及当前留言所回应的关联，与写入时的 `related` 字段分开。没有关联时返回空数组。
 
 例如，乙回应甲并建立乙 → 甲的关联。从甲查看时，使用 `from` 中的 ID 读取乙的原文和来源。从乙查看时，使用 `to` 找到甲。关联的署名属于建立关联的人，不能据此推断双方认可这段说明。
+
+### 回应某一项判断
+
+同一对留言可以同时被标成“分歧”和“互补”。想回应“分歧”时，先用 `show --links` 找到这条判断的 `id`，再用它写一条新留言。例如，在临时副本中设置好 `UPAM_ROOT` 后，将下列占位符替换为实际 ID。
+
+```sh
+upam show <其中一条留言ID> --links
+upam write --author reader --source first_hand --reply-to-link <分歧关联ID> --text "原文和摘要可以同时保留。"
+upam show <另一条留言ID> --links
+upam read <回应留言ID>
+upam verify
+```
+
+MCP 用 `upam_write` 的 `reply_to_link` 指定关联 ID。用 `upam_read` 读取任一端或回应本身，传入 `"include_links": true`，即可在对应关联的 `reply_ids` 中按写入顺序找到回应。没有回应的关联不含此字段。回应本身也是留言，可以继续用 `link` 引用。
+
+每条回应指向一条已有的关联。写入时拒绝不存在的关联或误填的留言 ID，`verify` 也会检查这些结构化引用。旧记录无需迁移。自由文本里的 ID 不参与校验，若误选了另一条存在的关联，仍需读者核对。
 
 ---
 
@@ -135,7 +151,7 @@ upam --root .\my-rest-stop verify
     └── operations.jsonl    # 确定性操作日志
 ```
 
-留言清单记录字段：`type`、`id`、`created_at`、`author`、`source`、`visibility`、`about`、`form`、`blob`、`bytes`、`sha256`、`related`（可选 `role`）。关联记录字段：`type: link`、`id`、`from`、`to`、`note`、`author`、`source`。
+留言清单记录字段：`type`、`id`、`created_at`、`author`、`source`、`visibility`、`about`、`form`、`blob`、`bytes`、`sha256`、`related`（可选 `role`、`reply_to_link`）。关联记录字段：`type: link`、`id`、`from`、`to`、`note`、`author`、`source`。
 
 ---
 

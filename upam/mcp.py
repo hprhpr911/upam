@@ -35,6 +35,7 @@ TOOLS = [
                 "visibility": {"type": "string", "enum": ["public", "organizer"], "default": "public"},
                 "form": {"type": "string"},
                 "role": {"type": "string"},
+                "reply_to_link": {"type": "string", "description": "要回应的已有关联 ID"},
                 "related": {"type": "array", "items": {"type": "string"}},
             },
             "required": ["author"],
@@ -47,7 +48,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "id": {"type": "string"},
-                "include_links": {"type": "boolean", "description": "返回双向关联记录 links，保留原方向"},
+                "include_links": {"type": "boolean", "description": "返回双向关联和所回应的关联，含已有回应的 reply_ids"},
             },
             "required": ["id"],
         },
@@ -124,6 +125,7 @@ def call_tool(store: Store, name: str, args: dict) -> str:
             form=args.get("form"),
             related=list(args.get("related") or []),
             role=args.get("role"),
+            reply_to_link=args.get("reply_to_link"),
         )
         return json.dumps(rec, ensure_ascii=False)
     if name == "upam_read":

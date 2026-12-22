@@ -60,6 +60,49 @@ class UpamTests(unittest.TestCase):
             self.assertNotIn("links", json.loads(subprocess.check_output(cmd, cwd=ROOT)))
         self.assertEqual(len(self.store.links_for(c)), 1)
 
+    def test_reply_targets_one_judgment_from_both_ends(self):
+        from upam.mcp import call_tool
+
+        a, b = [self.store.write_note(x.encode(), author=x)["id"] for x in "ab"]
+        disputed = self.store.add_link(a, b, author="C", note="分歧")
+        other = self.store.add_link(a, b, author="D", note="互补")
+        target = disputed["id"]
+        cli = [sys.executable, "-m", "upam", "--root", str(self.store.root)]
+        subprocess.check_call(cli + ["write", "--author", "E", "--text", "可共存",
+                                     "--reply-to-link", target], cwd=ROOT, stdout=subprocess.DEVNULL)
+        first = self.store.list_notes()[0]
+        second = json.loads(call_tool(self.store, "upam_write", {
+            "author": "F", "source": "first_hand", "text": "补充", "reply_to_link": target,
+        }))
+        expected = dict(disputed, reply_ids=[first["id"], second["id"]])
+        for end in (a, b):
+            shown = json.loads(subprocess.check_output(cli + ["show", end, "--links"], cwd=ROOT))
+            self.assertEqual(shown["links"], [expected, other])
+        for reply in (first, second):
+            result = json.loads(call_tool(self.store, "upam_read", {"id": reply["id"], "include_links": True}))
+            self.assertEqual(result["meta"]["reply_to_link"], target)
+            self.assertEqual(result["links"], [expected])
+        self.assertEqual(self.store.find(target), disputed)
+        self.assertEqual(self.store.copy(self.base / "copied").verify(), {"ok": True, "notes": 4, "links": 2})
+
+    def test_invalid_reply_target(self):
+        a, b = [self.store.write_note(x.encode(), author=x)["id"] for x in "ab"]
+        target = self.store.add_link(a, b, author="C")["id"]
+        blobs = self.store.root / "留言" / "blobs"
+        before = set(blobs.iterdir())
+        for invalid in ("", "l-missing", a):
+            with self.assertRaisesRegex(ValueError, "reply_to_link"):
+                self.store.write_note(b"reply", author="D", reply_to_link=invalid)
+        self.assertEqual(set(blobs.iterdir()), before)
+        self.assertEqual(len(self.store.records()), 3)
+        self.store.write_note(b"reply", author="D", reply_to_link=target)
+        manifest = blobs.parent / "manifest.jsonl"
+        rows = self.store.records()
+        rows[-1]["reply_to_link"] = "l-missing"
+        manifest.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "invalid reply_to_link: l-missing"):
+            self.store.verify()
+
     def test_link_and_record(self):
         a = self.store.write_note(b"a", author="tester")
         b = self.store.write_note(b"b", author="tester")

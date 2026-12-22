@@ -36,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--about", default="")
     p.add_argument("--visibility", choices=VISIBILITIES, default="public")
     p.add_argument("--form", default=None)
+    p.add_argument("--reply-to-link", help="回应一条已有的关联，指定关联 ID")
     p.add_argument("--role", default=None)
     p.add_argument("--related", default="")
     g = p.add_mutually_exclusive_group()
@@ -49,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("show", help="查看留言元数据")
     p.add_argument("id")
 
-    p.add_argument("--links", action="store_true", help="包含指向和来自此留言的关联记录")
+    p.add_argument("--links", action="store_true", help="包含双向关联、所回应的关联及回应 ID")
 
     p = sub.add_parser("list", help="列出留言")
     p.add_argument("--author")
@@ -109,16 +110,20 @@ def main(argv: list[str] | None = None) -> int:
             data = Path(a.file).read_bytes()
         else:
             data = sys.stdin.buffer.read()
-        rec = store.write_note(
-            data,
-            author=a.author,
-            source=a.source,
-            about=a.about,
-            visibility=a.visibility,
-            form=a.form,
-            related=_split_ids(a.related),
-            role=a.role,
-        )
+        try:
+            rec = store.write_note(
+                data,
+                author=a.author,
+                source=a.source,
+                about=a.about,
+                visibility=a.visibility,
+                form=a.form,
+                related=_split_ids(a.related),
+                role=a.role,
+                reply_to_link=a.reply_to_link,
+            )
+        except ValueError as exc:
+            ap.error(str(exc))
         print(f"noted: {rec['id']} | bytes={rec['bytes']} | source={rec['source']} | sha256={rec['sha256']}")
         return 0
     if a.cmd == "read":
