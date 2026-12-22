@@ -277,6 +277,12 @@ class Store:
             recs = recs[:limit]
         return recs
 
+    def explore(self, *, skills: list[str] | None = None, interests: list[str] | None = None,
+                mode: str = "mixed", limit: int = 6, seed: int | None = None) -> list[dict]:
+        from .explore import explore
+
+        return explore(self.records(), skills=skills, interests=interests, mode=mode, limit=limit, seed=seed)
+
     def trace(self, rec_id: str, depth: int = 4) -> dict:
         from .trace import trace
 

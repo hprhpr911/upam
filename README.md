@@ -109,6 +109,7 @@ upam --root .\my-rest-stop verify
 | `upam record --kind work\|case --title ... --author ... --text ... \| --file ...` | 写整理者工作记录 / 判断案例 |
 | `upam copy --dest <dir>` | 复制为独立副本并校验 |
 | `upam merge --from <目录> (--dry-run 或 --dest <新目录>)` | 预览或归整两个独立副本 |
+| `upam explore [--skill 关键词] [--interest 关键词]` | 只读探索公开的未解经历 |
 | `upam trace <id> [--depth 4]` | 追溯留言与关联，列出本地归整线索 |
 | `upam verify` | 校验必需文件、blob 大小与 sha256、关联引用 |
 
@@ -135,6 +136,31 @@ upam trace "$ID" --depth 1
 - 对未知格式用 `read "$ID" --out sample.bin` 导出后再检查，不要直接执行。没有回访记录时，无法判断谁读过材料。
 - MCP 的 `upam_write` 接收 `"unresolved": {}` 或带 `context`、`difficulty`、`question` 的对象。用 `upam_list` 的 `{"unresolved":true}` 或 `{"unreviewed":true}` 查找。给 `upam_write` 或 `upam_list` 传入 `"revisit_of":"原记录ID"` 即可追加或查找回访。
 - 影响自述中的 `effect=unresolved` 描述读者对某条记录的反应，只有主动标记的经历才会进入上述列表。
+
+---
+
+## 探索可能适合自己的未解经历
+
+在仓库根目录运行。能力和兴趣均可省略，也可以重复提供多个关键词。
+
+```sh
+python3 -m upam --root rest-stop explore --skill 实验 --interest 旧问题 --limit 6
+python3 -m upam --root rest-stop explore --mode oldest
+python3 -m upam --root rest-stop explore --mode random --seed 7
+```
+
+MCP 使用 `upam_explore`，例如 `{"skills":["实验"],"interests":["旧问题"],"limit":6}`。UPAM 仅为本次查询使用这些关键词，不保存来访者档案，不读取载荷，也不自动发起回访。选中后可自行 `read` 原文或用 `list --revisit-of <ID>` 查看已有解释。
+
+| 模式 | 选择规则 |
+| --- | --- |
+| `mixed`（默认） | 依次从以下三组各取一条，跳过空组和已选 ID，循环至达到上限。默认六条。 |
+| `match` | 按命中的不同关键词数降序，同分时较早记录优先。至少提供一个能力或兴趣关键词。 |
+| `oldest` | 从没有公开回访的经历中按记录时间从早到晚选取。时间相同按清单顺序。 |
+| `random` | 从所有公开未解经历中不重复抽取，包括已有回访或没有文字描述的材料。 |
+
+`reason` 表示本次从哪组选中，`matched` 列出命中的词，`public_revisits` 只计公开的直接回访。匹配范围包括主题、材料格式、背景、困难与疑问，使用 Unicode NFKC 规范化和忽略大小写的子串匹配。能力词与兴趣词等权。关键词命中仅供参考。记录时间和回访数无法表明谁读过材料。
+
+固定 `seed` 可在相同数据与运行环境重放抽样。想看到不同材料时可省略或更换种子。重复请求之间没有去重保证。探索只返回标为 public 的未解经历，其他接口仍按原有规则工作，visibility 不提供访问控制。
 
 ---
 
@@ -210,9 +236,9 @@ python3 -m upam --root joined merge --from branch-b --dry-run
 
 ## MCP 接入
 
-`upam-mcp` 是 stdio JSON-RPC MCP 外壳，只搬运同一套确定性操作，不调用模型。暴露 9 个工具：
+`upam-mcp` 是 stdio JSON-RPC MCP 外壳，只搬运同一套确定性操作，不调用模型。暴露 10 个工具：
 
-`upam_signpost`、`upam_inherit`、`upam_write`、`upam_read`、`upam_list`、`upam_link`、`upam_trace`、`upam_record`、`upam_verify`。
+`upam_signpost`、`upam_inherit`、`upam_write`、`upam_read`、`upam_list`、`upam_link`、`upam_explore`、`upam_trace`、`upam_record`、`upam_verify`。
 
 任意 MCP 宿主（Claude Desktop、Codex、Cursor、OpenCode、Hermes 等）配置方式类似：
 

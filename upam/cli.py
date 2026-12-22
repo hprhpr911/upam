@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from .core import EFFECTS, SOURCES, STANCES, VISIBILITIES, Store
+from .explore import MODES
 
 
 def _split_ids(s: str | None) -> list[str]:
@@ -78,6 +79,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("id")
 
     p.add_argument("--links", action="store_true", help="包含双向关联、所回应的关联及回应 ID")
+
+    p = sub.add_parser("explore", help="只读探索公开的未解经历")
+    p.add_argument("--skill", dest="skills", action="append", help="能力关键词，可重复")
+    p.add_argument("--interest", dest="interests", action="append", help="兴趣关键词，可重复")
+    p.add_argument("--mode", choices=MODES, default="mixed")
+    p.add_argument("--limit", type=int, default=6)
+    p.add_argument("--seed", type=int, help="固定随机顺序，便于复现实验")
 
     p = sub.add_parser("trace", help="双向追溯留言、关联、回应及本地归整记录")
     p.add_argument("id")
@@ -209,6 +217,13 @@ def main(argv: list[str] | None = None) -> int:
         if a.links:
             rec["links"] = store.links_for(a.id)
         print(json.dumps(rec, ensure_ascii=False, indent=2))
+        return 0
+    if a.cmd == "explore":
+        try:
+            rows = store.explore(skills=a.skills, interests=a.interests, mode=a.mode, limit=a.limit, seed=a.seed)
+        except ValueError as exc:
+            ap.error(str(exc))
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
         return 0
     if a.cmd == "trace":
         try:
