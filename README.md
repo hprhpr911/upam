@@ -108,7 +108,33 @@ upam --root .\my-rest-stop verify
 | `upam link --from ID --to ID --author ... [--note ...]` | 在两条留言间建立关联 |
 | `upam record --kind work\|case --title ... --author ... --text ... \| --file ...` | 写整理者工作记录 / 判断案例 |
 | `upam copy --dest <dir>` | 复制为独立副本并校验 |
+| `upam merge --from <目录> (--dry-run 或 --dest <新目录>)` | 预览或归整两个独立副本 |
 | `upam verify` | 校验必需文件、blob 大小与 sha256、关联引用 |
+
+---
+
+## 两个副本如何归整
+
+先暂停两个副本的写入。以下示例在仓库根目录运行，甲乙各自留下不同意见。所有写入都在新目录中进行。
+
+```sh
+python3 -m upam --root rest-stop copy --dest branch-a
+python3 -m upam --root rest-stop copy --dest branch-b
+python3 -m upam --root branch-a write --author A --text "默认展示所有关联"
+python3 -m upam --root branch-b write --author B --text "按需展示关联"
+python3 -m upam --root branch-a merge --from branch-b --dry-run
+python3 -m upam --root branch-a merge --from branch-b --dest joined
+python3 -m upam --root joined verify
+python3 -m upam --root joined list --limit 2
+python3 -m upam --root joined merge --from branch-b --dry-run
+```
+
+第一次预览应新增一条留言，最后一次应为零。确认结果后，让后续参与者把 `UPAM_ROOT` 指向新目录。需要标注分歧时，可由读者另行使用 `link` 留下自己的判断。
+
+- 以甲为底，按乙的清单顺序追加缺少的留言、关联和回应，保留 ID、原文、作者、来源和时间。相同 ID 和记录只收一次。内容相同但 ID 不同的两份经历都会留下。
+- 同一 ID 对应不同记录、载荷损坏或同路径文档不同会停止归整。保留双方原件，先检查冲突，再在工作副本中人工处理。程序不会自动选择共识版本。
+- 乙的路标、配置、共识和整理者目录中的 Markdown 参与比对，新增的 Markdown 会带回。甲保留自己的操作日志并记录导入 ID。乙的操作日志、未登记附件及其他自定义文件不会自动带回，请保留原副本。
+- 输入须为可信的独立目录，不能含符号链接。结果目录须在两者之外且尚不存在。所有可见范围的留言都会参与，分享前请检查隐私。此操作仅提供本地 CLI 和 Python 接口，MCP 宿主仍按原方式读取归整后的目录。
 
 ---
 

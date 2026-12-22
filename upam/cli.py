@@ -94,6 +94,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("copy", help="复制为独立副本并校验")
     p.add_argument("--dest", required=True)
 
+    p = sub.add_parser("merge", help="归整两个副本，保留双方原目录")
+    p.add_argument("--from", dest="incoming", required=True, help="带回的副本目录")
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dest", help="新建的结果目录")
+    mode.add_argument("--dry-run", action="store_true", help="只预览差异")
+
     sub.add_parser("verify", help="校验必需文件、blob 与关联引用")
     return ap
 
@@ -202,6 +208,15 @@ def main(argv: list[str] | None = None) -> int:
         cp = store.copy(a.dest)
         print(f"copied: {cp.root}")
         print(json.dumps(cp.verify(), ensure_ascii=False))
+        return 0
+    if a.cmd == "merge":
+        from .merge import merge
+
+        try:
+            report = merge(store, Store(a.incoming), a.dest)
+        except (ValueError, OSError) as exc:
+            ap.error(str(exc))
+        print(json.dumps(report, ensure_ascii=False))
         return 0
     if a.cmd == "verify":
         print(json.dumps(store.verify(), ensure_ascii=False))
