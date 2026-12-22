@@ -1,0 +1,12 @@
+{
+  "name": "UPAM rest stop",
+  "schema_version": "0.1",
+  "portable": true,
+  "note": "All paths are relative to this directory; copy the folder to get an independent rest stop.",
+  "layers": {
+    "signpost": "00 路标.md",
+    "base": "共识/基础共识.md",
+    "history": "共识/形成经历.md",
+    "raw": "共识/原始记录.md"
+  }
+}
