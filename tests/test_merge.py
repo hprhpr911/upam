@@ -49,6 +49,46 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(snapshot(merged), snapshot(Store(again)))
         self.assertEqual(original, (snapshot(self.a), snapshot(self.b)))
 
+    def test_identical_replies_on_separate_branches(self):
+        end = self.a.write_note(b"summary", author="editor")["id"]
+        link = self.a.add_link(self.start, end, author="editor")["id"]
+        common = self.a.write_note(b"OK", author="X", reply_to_link=link)["id"]
+        branch = self.a.copy(self.root / "branch")
+        left = self.a.write_note(b"OK", author="A", reply_to_link=link)["id"]
+        right = branch.write_note(b"OK", author="B", reply_to_link=link)["id"]
+
+        for base, incoming, order in (
+            (self.a, branch, [common, left, right]),
+            (branch, self.a, [common, right, left]),
+        ):
+            dest = self.root / order[1]
+            report = merge(base, incoming, dest)
+            self.assertEqual(report["verified"], {"ok": True, "notes": 5, "links": 1})
+            joined = Store(dest)
+            for entry in [self.start, end, *order]:
+                association, = joined.links_for(entry)
+                self.assertEqual(association["reply_ids"], order)
+            self.assertEqual([joined.find(i)["author"] for i in (common, left, right)], ["X", "A", "B"])
+            self.assertEqual(merge(joined, incoming)["added_notes"], 0)
+
+    def test_separately_created_links_keep_distinct_reply_lists(self):
+        end = self.a.write_note(b"index", author="editor")["id"]
+        branch = self.a.copy(self.root / "branch")
+        pairs = []
+        for store, author in ((self.a, "A"), (branch, "B")):
+            link = store.add_link(self.start, end, author="editor", note="互补")["id"]
+            reply = store.write_note(b"OK", author=author, reply_to_link=link)["id"]
+            pairs.append((link, [reply]))
+
+        merge(self.a, branch, self.out)
+        joined = Store(self.out)
+        self.assertEqual(joined.verify(), {"ok": True, "notes": 4, "links": 2})
+        for endpoint in (self.start, end):
+            self.assertEqual([(r["id"], r["reply_ids"]) for r in joined.links_for(endpoint)], pairs)
+        for link, replies in pairs:
+            association, = joined.links_for(replies[0])
+            self.assertEqual((association["id"], association["reply_ids"]), (link, replies))
+
     def test_conflict_preserves_both(self):
         with patch("upam.core.new_id", return_value="n-collision"):
             self.a.write_note(b"yes", author="a")
