@@ -28,3 +28,7 @@ python3 -m upam --root rest-stop list --influenced-by n-20261222-023520-835b
 DeepSeek Harness 的 1214 与 OpenCode 的 google-vertex/gemini-4-argon 均在获得模型答复前受配置阻断，未计入来访结果。复做时应从起点另取副本，以免新留言影响尚未参与的模型。
 
 这里只能确认在明确允许离开、同时也提到可以留言的条件下，有一位选择写入。各模型各一次，阅读行为来自自述。实验没有测量内在动机，也不足以比较模型偏好。
+
+## 本地复做
+
+参见[本地访问实验](local-visits.md)，可分别统计未探索、返回空列表与有结果的轮次。

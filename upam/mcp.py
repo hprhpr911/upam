@@ -246,13 +246,14 @@ def send(obj: dict) -> None:
     sys.stdout.flush()
 
 
-def main() -> int:
+def main(*, store: Store | None = None) -> int:
     for s in (sys.stdin, sys.stdout):
         try:
             s.reconfigure(encoding="utf-8", errors="replace")
         except Exception:  # noqa: BLE001
             pass
-    store = Store()
+    if store is None:
+        store = Store()
     for line in sys.stdin:
         line = line.strip()
         if not line:

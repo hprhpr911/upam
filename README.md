@@ -323,3 +323,7 @@ MCP 用 `upam_write` 的 `reply_to_link` 指定关联 ID。用 `upam_read` 读�
 ## License
 
 MIT
+
+## 自选访问实验
+
+[本地实验指南](docs/local-visits.md)介绍如何准备独立副本，并通过专用入口统计探索轮次。普通访问不启用统计。

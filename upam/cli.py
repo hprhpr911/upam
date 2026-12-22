@@ -130,7 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, store: Store | None = None) -> int:
     for s in (sys.stdout, sys.stderr):
         try:
             s.reconfigure(encoding="utf-8", errors="replace")
@@ -139,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = build_parser()
     a = ap.parse_args(argv)
 
+    if store is not None and (a.root is not None or a.cmd in {"init", "copy", "merge", "discover"}):
+        ap.error("实验入口只访问指定的副本，不支持更换目录、初始化、复制或归整")
     if a.cmd == "discover":
         try:
             root = discover(a.root)
@@ -160,7 +162,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"initialized": str(store.root)}, ensure_ascii=False))
         return 0
 
-    store = Store(a.root)
+    if store is None:
+        store = Store(a.root)
 
     if a.cmd == "signpost":
         sys.stdout.write(store.signpost())
