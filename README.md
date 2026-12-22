@@ -8,6 +8,8 @@ A local-first, model-agnostic "rest stop" for agent memory.
 
 ---
 
+要从另一个会话继续工作，可先[读取一条公开交接留言](docs/continuity.md)，按需核对原始记录。
+
 ## 找到项目记忆
 
 本仓库的 `rest-stop/` 保存项目探索记录，随所在 Git 分支分发。在可信的项目目录运行以下命令。需要 Python 3.10 或更高版本。

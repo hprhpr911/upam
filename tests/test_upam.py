@@ -43,6 +43,27 @@ class UpamTests(unittest.TestCase):
         self.assertEqual(rows[0]["id"], b["id"])
         self.assertEqual(self.store.verify(), {"ok": True, "notes": 2, "links": 0})
 
+    def test_public_handoff_before_limit(self):
+        from upam.mcp import TOOLS, call_tool
+
+        listing = next(tool for tool in TOOLS if tool["name"] == "upam_list")
+        self.assertIn("role", listing["inputSchema"]["properties"])
+        args = dict(role="handoff", visibility="public", limit=1)
+        self.assertEqual(self.store.list_notes(**args), [])
+        self.store.write_note(b"old", author="A", role="handoff")
+        target = self.store.write_note(b"next", author="B", role="handoff")
+        self.store.write_note(b"draft", author="B", role="handoff", visibility="organizer")
+        self.store.write_note(b"other", author="A", role="other")
+        self.store.write_note(b"ordinary", author="A")
+        rows = json.loads(call_tool(self.store, "upam_list", args))
+        self.assertEqual([row["id"] for row in rows], [target["id"]])
+        out = subprocess.check_output([
+            sys.executable, "-m", "upam", "--root", str(self.store.root), "list",
+            "--role", "handoff", "--visibility", "public", "--limit", "1",
+        ], text=True)
+        self.assertEqual([line.split()[0] for line in out.splitlines()], [target["id"]])
+        self.assertEqual(len(self.store.list_notes()), 5)
+
     def test_link_lookup_from_either_end(self):
         from upam.mcp import call_tool
 

@@ -93,6 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("list", help="列出留言")
     p.add_argument("--author")
+    p.add_argument("--role", help="按角色精确筛选，例如 handoff")
     p.add_argument("--visibility", choices=VISIBILITIES)
     p.add_argument("--influenced-by", help="只列出对指定留言或关联的影响自述")
     p.add_argument("--unresolved", action="store_true", help="查找未解经历，包括已有解释的记录")
@@ -237,7 +238,7 @@ def main(argv: list[str] | None = None, *, store: Store | None = None) -> int:
         return 0
     if a.cmd == "list":
         rows = store.list_notes(
-            author=a.author, visibility=a.visibility, limit=a.limit, influenced_by=a.influenced_by,
+            author=a.author, role=a.role, visibility=a.visibility, limit=a.limit, influenced_by=a.influenced_by,
             unresolved=a.unresolved, unreviewed=a.unreviewed, revisit_of=a.revisit_of,
         )
         if not rows:

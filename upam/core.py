@@ -258,7 +258,7 @@ class Store:
     def list_notes(
         self, author: str | None = None, visibility: str | None = None, limit: int = 20,
         *, influenced_by: str | None = None, unresolved: bool = False,
-        unreviewed: bool = False, revisit_of: str | None = None,
+        unreviewed: bool = False, revisit_of: str | None = None, role: str | None = None,
     ) -> list[dict]:
         rows = self.records()
         reviewed = {r["revisit_of"] for r in rows if "revisit_of" in r} if unreviewed else set()
@@ -267,6 +267,7 @@ class Store:
             for r in reversed(rows)
             if r.get("type") == "note"
             and (not author or r.get("author") == author)
+            and (role is None or r.get("role") == role)
             and (not (unresolved or unreviewed) or "unresolved" in r)
             and r["id"] not in reviewed
             and (revisit_of is None or r.get("revisit_of") == revisit_of)

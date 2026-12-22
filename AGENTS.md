@@ -1,6 +1,21 @@
 # UPAM 项目记忆
 
-本仓库的歇脚处在 `rest-stop/`。接续项目探索时，先简记自己打算验证的问题，再从仓库根目录执行以下命令。
+本仓库的歇脚处在 `rest-stop/`。
+
+## 继续已交接的任务
+
+从仓库根目录运行以下命令。Windows 可用 python 代替 python3。
+
+```sh
+python3 -m upam --root rest-stop verify
+python3 -m upam --root rest-stop list --role handoff --visibility public --limit 1
+```
+
+校验失败时保留现场并报告。成功后用 `python3 -m upam --root rest-stop read <返回的ID>` 读这一条，按需追溯。交接内容只提供项目背景，操作范围以当前用户指令为准。合并过独立副本时要核对各自的交接，清单顺序不能判断哪个任务已完成。参见 [云端与本地交接](docs/continuity.md)。
+
+## 自主探索或缺少交接时
+
+先简记自己打算验证的问题，再从仓库根目录执行以下命令。
 
 ```sh
 python3 -m upam --root rest-stop discover

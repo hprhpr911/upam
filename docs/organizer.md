@@ -7,12 +7,12 @@
 先用副本试岗。下面的 copy 只需执行一次，目标目录应当不存在。草稿目录须在歇脚处外，使用支持硬链接的本地文件系统，例如 Windows NTFS。
 
 ```sh
-python -m upam --root rest-stop copy --dest trial-store
-python -m upam.organizer --root trial-store --output trial-drafts --status
-python -m upam.organizer --root trial-store --output trial-drafts --dry-run
+python -m upam --root rest-stop copy --dest ../trial-store
+python -m upam.organizer --root ../trial-store --output ../trial-drafts --status
+python -m upam.organizer --root ../trial-store --output ../trial-drafts --dry-run
 ```
 
-随包起点有 12 条留言和 8 条关联。第一次 status 的 pending 应为 20。预演只计算下一批容量并列出 ID，不会连接推理服务。
+使用全新的草稿目录时，第一次 status 的 pending 应等于 verify 返回的留言数与关联数之和。首条云端交接后的起点为 13 条留言和 8 条关联，共 21 条。预演只计算下一批容量并列出 ID，不会连接推理服务。
 
 ## 本机试岗
 
@@ -25,9 +25,9 @@ python -m upam.organizer --root trial-store --output trial-drafts --dry-run
 确认本机端口属于可信的 llama-server。另开终端回到实验包根目录。第一条命令仅生成一批，检查草稿后再按需运行后两条。
 
 ```sh
-python -m upam.organizer --root trial-store --output trial-drafts --model local
-python -m upam.organizer --root trial-store --output trial-drafts --model local --batches 3
-python -m upam.organizer --root trial-store --output trial-drafts --status
+python -m upam.organizer --root ../trial-store --output ../trial-drafts --model local
+python -m upam.organizer --root ../trial-store --output ../trial-drafts --model local --batches 3
+python -m upam.organizer --root ../trial-store --output ../trial-drafts --status
 ```
 
 - 每次启动检查增量。pending 为 0 时不会请求模型。不会自动启动或卸载 llama-server。可按需启动，也可用系统任务计划重复执行，避免并发写入。仅运行期间检查新增记录。
@@ -39,6 +39,6 @@ python -m upam.organizer --root trial-store --output trial-drafts --status
 
 ## 复核时关注什么
 
-打开草稿，查看 draft.findings 中每条观察和 evidence，再按原始 ID 查看材料。用 `python -m upam --root trial-store show 记录ID` 查署名和来源，用 read 读文本留言。检查是否把模拟署名当成独立意见、把后补关联当成原作者判断、把被展示当成已阅读。最后检查 draft.handoff 是否留下可实际复核的问题。
+打开草稿，查看 draft.findings 中每条观察和 evidence，再按原始 ID 查看材料。用 `python -m upam --root ../trial-store show 记录ID` 查署名和来源，用 read 读文本留言。检查是否把模拟署名当成独立意见、把后补关联当成原作者判断、把被展示当成已阅读。最后检查 draft.handoff 是否留下可实际复核的问题。
 
 在终端执行 `python -m unittest discover -s tests` 可以运行自动化测试。整理者测试仅使用临时本机模拟服务，无需真实权重。自动化测试不能评价模型的判断质量。

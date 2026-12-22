@@ -1,0 +1,3 @@
+# UPAM hashes raw bytes, including line endings in text notes.
+**/blobs/*.bin binary
+rest-stop/**/*.jsonl text eol=lf

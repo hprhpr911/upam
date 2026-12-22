@@ -107,11 +107,12 @@ TOOLS = [
     },
     {
         "name": "upam_list",
-        "description": "列出留言区的最新留言，可按作者、可见范围、未解经历和回访过滤。",
+        "description": "列出留言区的最新留言，可按作者、角色、可见范围、未解经历和回访过滤。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "author": {"type": "string"},
+                "role": {"type": "string", "description": "精确匹配角色，例如 handoff"},
                 "visibility": {"type": "string", "enum": ["public", "organizer"]},
                 "unresolved": {"type": "boolean", "description": "列出所有标为未解的经历"},
                 "unreviewed": {"type": "boolean", "description": "只列尚无回访留言的未解经历"},
@@ -207,6 +208,7 @@ def call_tool(store: Store, name: str, args: dict) -> str:
     if name == "upam_list":
         rows = store.list_notes(
             author=args.get("author"),
+            role=args.get("role"),
             visibility=args.get("visibility"),
             limit=int(args.get("limit") or 20),
             influenced_by=args.get("influenced_by"),
