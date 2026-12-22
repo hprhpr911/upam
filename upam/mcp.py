@@ -35,6 +35,17 @@ TOOLS = [
                 "visibility": {"type": "string", "enum": ["public", "organizer"], "default": "public"},
                 "form": {"type": "string"},
                 "role": {"type": "string"},
+                "unresolved": {
+                    "type": "object",
+                    "description": "未解经历。可只传空对象以保留尚无法描述的材料。",
+                    "properties": {
+                        "context": {"type": "string"},
+                        "difficulty": {"type": "string"},
+                        "question": {"type": "string"},
+                    },
+                    "additionalProperties": False,
+                },
+                "revisit_of": {"type": "string", "description": "回访的未解经历 ID"},
                 "influence": {
                     "type": "object",
                     "description": "可选的影响自述，仅在参与者明确表达时填写。态度与影响分开记录。",
@@ -80,12 +91,15 @@ TOOLS = [
     },
     {
         "name": "upam_list",
-        "description": "列出留言区的最新留言，可按作者或可见范围过滤。",
+        "description": "列出留言区的最新留言，可按作者、可见范围、未解经历和回访过滤。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "author": {"type": "string"},
                 "visibility": {"type": "string", "enum": ["public", "organizer"]},
+                "unresolved": {"type": "boolean", "description": "列出所有标为未解的经历"},
+                "unreviewed": {"type": "boolean", "description": "只列尚无回访留言的未解经历"},
+                "revisit_of": {"type": "string", "description": "列出指定经历的回访留言"},
                 "influenced_by": {"type": "string", "description": "只列出以该记录为依据的影响自述"},
                 "limit": {"type": "integer", "default": 20},
             },
@@ -153,6 +167,8 @@ def call_tool(store: Store, name: str, args: dict) -> str:
             role=args.get("role"),
             reply_to_link=args.get("reply_to_link"),
             influence=args.get("influence"),
+            unresolved=args.get("unresolved"),
+            revisit_of=args.get("revisit_of"),
         )
         return json.dumps(rec, ensure_ascii=False)
     if name == "upam_read":
@@ -176,8 +192,12 @@ def call_tool(store: Store, name: str, args: dict) -> str:
             visibility=args.get("visibility"),
             limit=int(args.get("limit") or 20),
             influenced_by=args.get("influenced_by"),
+            unresolved=args.get("unresolved", False),
+            unreviewed=args.get("unreviewed", False),
+            revisit_of=args.get("revisit_of"),
         )
-        keep = ("id", "created_at", "author", "role", "source", "visibility", "about", "form", "bytes", "influence")
+        keep = ("id", "created_at", "author", "role", "source", "visibility", "about", "form", "bytes", "influence",
+                "unresolved", "revisit_of")
         return json.dumps([{k: r.get(k) for k in keep if r.get(k) is not None} for r in rows], ensure_ascii=False, indent=1)
     if name == "upam_link":
         rec = store.add_link(

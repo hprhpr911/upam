@@ -53,6 +53,14 @@ def guess_form(data: bytes) -> str:
     return "application/octet-stream" if b"\x00" in data else "text/plain; charset=utf-8"
 
 
+def _validate_unresolved(details: dict) -> None:
+    if not isinstance(details, dict) or details.keys() - {"context", "difficulty", "question"}:
+        raise ValueError("invalid unresolved fields")
+    for field, value in details.items():
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"unresolved {field} must be non-empty text")
+
+
 def _validate_influence(report: dict, known_ids: set[str]) -> None:
     if not isinstance(report, dict) or report.keys() - {"target", "effect", "stance", "before", "after"}:
         raise ValueError("invalid influence fields")
@@ -175,6 +183,8 @@ class Store:
         role: str | None = None,
         reply_to_link: str | None = None,
         influence: dict | None = None,
+        unresolved: dict | None = None,
+        revisit_of: str | None = None,
     ) -> dict:
         if not author:
             raise ValueError("author is required")
@@ -190,6 +200,14 @@ class Store:
                 raise ValueError(f"reply_to_link must reference an existing link: {reply_to_link}")
         if influence is not None:
             _validate_influence(influence, {r["id"] for r in self.records() if r.get("type") in ("note", "link")})
+        if unresolved is not None:
+            _validate_unresolved(unresolved)
+        if revisit_of is not None:
+            if not isinstance(revisit_of, str) or not any(
+                r.get("type") == "note" and r["id"] == revisit_of and "unresolved" in r
+                for r in self.records()
+            ):
+                raise ValueError(f"revisit_of must reference an unresolved note: {revisit_of}")
         nid = new_id("n")
         rel = f"blobs/{nid}.bin"
         (self.root / "留言" / rel).write_bytes(data)
@@ -211,6 +229,10 @@ class Store:
             rec["reply_to_link"] = reply_to_link
         if influence is not None:
             rec["influence"] = dict(influence)
+        if unresolved is not None:
+            rec["unresolved"] = dict(unresolved)
+        if revisit_of is not None:
+            rec["revisit_of"] = revisit_of
         if role:
             rec["role"] = role
         self._append_manifest(rec)
@@ -235,13 +257,19 @@ class Store:
 
     def list_notes(
         self, author: str | None = None, visibility: str | None = None, limit: int = 20,
-        *, influenced_by: str | None = None,
+        *, influenced_by: str | None = None, unresolved: bool = False,
+        unreviewed: bool = False, revisit_of: str | None = None,
     ) -> list[dict]:
+        rows = self.records()
+        reviewed = {r["revisit_of"] for r in rows if "revisit_of" in r} if unreviewed else set()
         recs = [
             r
-            for r in reversed(self.records())
+            for r in reversed(rows)
             if r.get("type") == "note"
             and (not author or r.get("author") == author)
+            and (not (unresolved or unreviewed) or "unresolved" in r)
+            and r["id"] not in reviewed
+            and (revisit_of is None or r.get("revisit_of") == revisit_of)
             and (influenced_by is None or r.get("influence", {}).get("target") == influenced_by)
             and (not visibility or r.get("visibility") == visibility)
         ]
@@ -375,6 +403,7 @@ class Store:
             note_ids = {r.get("id") for r in recs if r.get("type") == "note"}
             seen_links: set[str] = set()
             seen_ids: set[str] = set()
+            unresolved_ids: set[str] = set()
             for r in recs:
                 if r.get("type") == "note":
                     if "reply_to_link" in r:
@@ -384,6 +413,16 @@ class Store:
                     if "influence" in r:
                         try:
                             _validate_influence(r["influence"], seen_ids)
+                        except ValueError as exc:
+                            errors.append(f"note {r.get('id')}: {exc}")
+                    if "revisit_of" in r:
+                        target = r["revisit_of"]
+                        if not isinstance(target, str) or target not in unresolved_ids:
+                            errors.append(f"note {r.get('id')} invalid revisit_of: {target}")
+                    if "unresolved" in r:
+                        try:
+                            _validate_unresolved(r["unresolved"])
+                            unresolved_ids.add(r["id"])
                         except ValueError as exc:
                             errors.append(f"note {r.get('id')}: {exc}")
                     notes += 1

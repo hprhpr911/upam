@@ -59,6 +59,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--stance", choices=STANCES, help="对原观点的态度，可省略")
     p.add_argument("--before", help="阅读前的判断或问题")
     p.add_argument("--after", help="阅读后的判断或问题")
+    p.add_argument("--unresolved", action="store_true", help="将原始材料留作未解经历")
+    p.add_argument("--context", help="当时的背景")
+    p.add_argument("--difficulty", help="暂时无法解释之处")
+    p.add_argument("--question", help="留给后来者的问题")
+    p.add_argument("--revisit-of", help="给已有未解经历追加解释，填写其 ID")
     p.add_argument("--role", default=None)
     p.add_argument("--related", default="")
     g = p.add_mutually_exclusive_group()
@@ -82,6 +87,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--author")
     p.add_argument("--visibility", choices=VISIBILITIES)
     p.add_argument("--influenced-by", help="只列出对指定留言或关联的影响自述")
+    p.add_argument("--unresolved", action="store_true", help="查找未解经历，包括已有解释的记录")
+    p.add_argument("--unreviewed", action="store_true", help="只看尚无回访留言的未解经历")
+    p.add_argument("--revisit-of", help="按未解经历 ID 查找回访留言")
     p.add_argument("--limit", type=int, default=20)
 
     p = sub.add_parser("link", help="在两条已有留言间建立关联")
@@ -153,6 +161,9 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(store.layer_text(a.layer))
         return 0
     if a.cmd == "write":
+        details = {k: getattr(a, k) for k in ("context", "difficulty", "question") if getattr(a, k) is not None}
+        if details and not a.unresolved:
+            ap.error("背景、困难和问题需与 --unresolved 一起填写")
         fields = dict(target=a.influenced_by, effect=a.effect, stance=a.stance, before=a.before, after=a.after)
         influence = {key: value for key, value in fields.items() if value is not None}
         if influence and not (a.influenced_by and a.effect):
@@ -175,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
                 role=a.role,
                 reply_to_link=a.reply_to_link,
                 influence=influence or None,
+                unresolved=details if a.unresolved else None,
+                revisit_of=a.revisit_of,
             )
         except ValueError as exc:
             ap.error(str(exc))
@@ -205,13 +218,20 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     if a.cmd == "list":
-        rows = store.list_notes(author=a.author, visibility=a.visibility, limit=a.limit, influenced_by=a.influenced_by)
+        rows = store.list_notes(
+            author=a.author, visibility=a.visibility, limit=a.limit, influenced_by=a.influenced_by,
+            unresolved=a.unresolved, unreviewed=a.unreviewed, revisit_of=a.revisit_of,
+        )
         if not rows:
             print("no notes")
             return 0
         for r in rows:
             info = r.get("influence")
             summary = f" | {info['effect']} ← {info['target']}" if info else ""
+            if "unresolved" in r:
+                summary += " | 未解经历 " + r["unresolved"].get("question", "")
+            if "revisit_of" in r:
+                summary += f" | 回访 {r['revisit_of']}"
             print(
                 f"{r['id']} | {r['created_at']} | {r['author']} | {r['source']} | "
                 f"{r['visibility']} | {r['bytes']}B | {r.get('about', '')}{summary}"

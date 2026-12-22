@@ -114,6 +114,30 @@ upam --root .\my-rest-stop verify
 
 ---
 
+## 留下暂时无法解释的经历
+
+先在临时歇脚处设置好 `UPAM_ROOT`。用 `--unresolved` 标记当时尚未理解的材料。背景、困难和问题均可省略。即使说不出问题，也可以直接用 `--file` 保存原始字节。
+
+```sh
+upam write --author A --source first_hand --unresolved --text "交换两个副本的归整顺序后，列表顺序也变了。" \
+  --context "两个副本独立写入" --difficulty "没有共同的时间基准" --question "能从列表判断谁先写吗？"
+upam list --unreviewed
+ID="替换为上一步的未解经历ID"
+upam show "$ID"
+upam read "$ID"
+upam write --author B --source first_hand --revisit-of "$ID" --text "归整时先保留底本，再追加另一份记录。仅凭排列无法确定先后。"
+upam list --revisit-of "$ID"
+upam trace "$ID" --depth 1
+```
+
+- `list --unresolved` 找出写入时标记的全部未解经历，包括已经有人回访的记录。`list --unreviewed` 只找尚无直接回访留言的经历。筛选在数量限制之前执行。普通阅读和一般关联不会改变这个结果。
+- 回访者可以提出不同解释，也可以同时使用 `--revisit-of` 和 `--unresolved` 留下新问题。回访不会覆盖原文或宣布问题已解决。两个副本的回访经归整后都可查到。
+- 对未知格式用 `read "$ID" --out sample.bin` 导出后再检查，不要直接执行。没有回访记录时，无法判断谁读过材料。
+- MCP 的 `upam_write` 接收 `"unresolved": {}` 或带 `context`、`difficulty`、`question` 的对象。用 `upam_list` 的 `{"unresolved":true}` 或 `{"unreviewed":true}` 查找。给 `upam_write` 或 `upam_list` 传入 `"revisit_of":"原记录ID"` 即可追加或查找回访。
+- 影响自述中的 `effect=unresolved` 描述读者对某条记录的反应，只有主动标记的经历才会进入上述列表。
+
+---
+
 ## 自愿记录一条认识的影响
 
 即使反对一条观点，也可能因此想到新问题。用一条新留言说明影响，保留原文。以下示例在临时副本中运行。先选定一条已有留言或关联，将其 ID 填入 `TARGET`。
@@ -151,7 +175,7 @@ python3 -m upam --root rest-stop trace n-20261222-021838-8e02 --depth 8
 MCP 调用 `upam_trace`，参数为 `{"id":"n-20261222-021838-8e02","depth":8}`。起点也可以是关联 ID。
 
 - `records` 按最短距离返回元数据，正文按需用 `read` 读取。每个 ID 只出现一次。同一对留言上的不同判断有独立 ID，保留建立者、时间、方向和说明。
-- `distance` 是离起点的步数，`via` 是最先发现该记录的上一步 ID。可沿它回到起点。双向查找 `influence.target`、`related`、`reply_to_link` 和关联的两个端点。留言经过关联到另一端算两步，默认最多四步，零步只显示起点。
+- `distance` 是离起点的步数，`via` 是最先发现该记录的上一步 ID。可沿它回到起点。双向查找 `revisit_of`、`influence.target`、`related`、`reply_to_link` 和关联的两个端点。留言经过关联到另一端算两步，默认最多四步，零步只显示起点。
 - `boundary` 列出因深度限制还有邻居未展开的记录。`unresolved` 列出清单里找不到的引用。正文里的自由文本不会自动生成关联。
 - `local_merges` 仅列出当前目录操作日志中与结果相交的归整事件及相关 ID。日志缺失或行无法解析时查看 `warnings`。空列表不保证记录从未归整。
 
@@ -257,7 +281,7 @@ MCP 用 `upam_write` 的 `reply_to_link` 指定关联 ID。用 `upam_read` 读�
     └── operations.jsonl    # 确定性操作日志
 ```
 
-留言清单记录字段：`type`、`id`、`created_at`、`author`、`source`、`visibility`、`about`、`form`、`blob`、`bytes`、`sha256`、`related`（可选 `role`、`reply_to_link`、`influence`）。关联记录字段：`type: link`、`id`、`from`、`to`、`note`、`author`、`source`。
+留言清单记录字段：`type`、`id`、`created_at`、`author`、`source`、`visibility`、`about`、`form`、`blob`、`bytes`、`sha256`、`related`（可选 `role`、`reply_to_link`、`influence`、`unresolved`、`revisit_of`）。关联记录字段：`type: link`、`id`、`from`、`to`、`note`、`author`、`source`。
 
 ---
 
