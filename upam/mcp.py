@@ -5,7 +5,7 @@ import base64
 import json
 import sys
 
-from .core import Store
+from .core import EFFECTS, STANCES, Store
 
 TOOLS = [
     {
@@ -35,6 +35,19 @@ TOOLS = [
                 "visibility": {"type": "string", "enum": ["public", "organizer"], "default": "public"},
                 "form": {"type": "string"},
                 "role": {"type": "string"},
+                "influence": {
+                    "type": "object",
+                    "description": "可选的影响自述，仅在参与者明确表达时填写。态度与影响分开记录。",
+                    "properties": {
+                        "target": {"type": "string", "description": "已有留言或关联 ID"},
+                        "effect": {"type": "string", "enum": list(EFFECTS)},
+                        "stance": {"type": "string", "enum": list(STANCES)},
+                        "before": {"type": "string"},
+                        "after": {"type": "string"},
+                    },
+                    "required": ["target", "effect"],
+                    "additionalProperties": False,
+                },
                 "reply_to_link": {"type": "string", "description": "要回应的已有关联 ID"},
                 "related": {"type": "array", "items": {"type": "string"}},
             },
@@ -73,6 +86,7 @@ TOOLS = [
             "properties": {
                 "author": {"type": "string"},
                 "visibility": {"type": "string", "enum": ["public", "organizer"]},
+                "influenced_by": {"type": "string", "description": "只列出以该记录为依据的影响自述"},
                 "limit": {"type": "integer", "default": 20},
             },
         },
@@ -138,6 +152,7 @@ def call_tool(store: Store, name: str, args: dict) -> str:
             related=list(args.get("related") or []),
             role=args.get("role"),
             reply_to_link=args.get("reply_to_link"),
+            influence=args.get("influence"),
         )
         return json.dumps(rec, ensure_ascii=False)
     if name == "upam_read":
@@ -160,8 +175,9 @@ def call_tool(store: Store, name: str, args: dict) -> str:
             author=args.get("author"),
             visibility=args.get("visibility"),
             limit=int(args.get("limit") or 20),
+            influenced_by=args.get("influenced_by"),
         )
-        keep = ("id", "created_at", "author", "role", "source", "visibility", "about", "form", "bytes")
+        keep = ("id", "created_at", "author", "role", "source", "visibility", "about", "form", "bytes", "influence")
         return json.dumps([{k: r.get(k) for k in keep if r.get(k) is not None} for r in rows], ensure_ascii=False, indent=1)
     if name == "upam_link":
         rec = store.add_link(

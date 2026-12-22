@@ -13,6 +13,8 @@ from pathlib import Path
 
 SCHEMA_VERSION = "0.1"
 SOURCES = ("first_hand", "transcribed", "imported", "unknown")
+EFFECTS = ("changed", "question", "inspired", "unresolved", "unchanged")
+STANCES = ("agree", "disagree", "mixed", "undecided")
 VISIBILITIES = ("public", "organizer")
 SIGNPOST = "00 路标.md"
 LAYERS = {
@@ -49,6 +51,21 @@ def guess_form(data: bytes) -> str:
     except UnicodeDecodeError:
         return "application/octet-stream"
     return "application/octet-stream" if b"\x00" in data else "text/plain; charset=utf-8"
+
+
+def _validate_influence(report: dict, known_ids: set[str]) -> None:
+    if not isinstance(report, dict) or report.keys() - {"target", "effect", "stance", "before", "after"}:
+        raise ValueError("invalid influence fields")
+    target = report.get("target")
+    if not isinstance(target, str) or not target or target not in known_ids:
+        raise ValueError(f"influence target must be an existing note or link: {target}")
+    if report.get("effect") not in EFFECTS:
+        raise ValueError(f"influence effect must be one of {EFFECTS}")
+    if "stance" in report and report["stance"] not in STANCES:
+        raise ValueError(f"influence stance must be one of {STANCES}")
+    for field in ("before", "after"):
+        if field in report and (not isinstance(report[field], str) or not report[field].strip()):
+            raise ValueError(f"influence {field} must be non-empty text")
 
 
 class Store:
@@ -157,6 +174,7 @@ class Store:
         related: list[str] | None = None,
         role: str | None = None,
         reply_to_link: str | None = None,
+        influence: dict | None = None,
     ) -> dict:
         if not author:
             raise ValueError("author is required")
@@ -170,6 +188,8 @@ class Store:
                 r.get("type") == "link" and r.get("id") == reply_to_link for r in self.records()
             ):
                 raise ValueError(f"reply_to_link must reference an existing link: {reply_to_link}")
+        if influence is not None:
+            _validate_influence(influence, {r["id"] for r in self.records() if r.get("type") in ("note", "link")})
         nid = new_id("n")
         rel = f"blobs/{nid}.bin"
         (self.root / "留言" / rel).write_bytes(data)
@@ -189,6 +209,8 @@ class Store:
         }
         if reply_to_link is not None:
             rec["reply_to_link"] = reply_to_link
+        if influence is not None:
+            rec["influence"] = dict(influence)
         if role:
             rec["role"] = role
         self._append_manifest(rec)
@@ -211,12 +233,16 @@ class Store:
             raise ValueError("bad blob path")
         return rec, blob.read_bytes()
 
-    def list_notes(self, author: str | None = None, visibility: str | None = None, limit: int = 20) -> list[dict]:
+    def list_notes(
+        self, author: str | None = None, visibility: str | None = None, limit: int = 20,
+        *, influenced_by: str | None = None,
+    ) -> list[dict]:
         recs = [
             r
             for r in reversed(self.records())
             if r.get("type") == "note"
             and (not author or r.get("author") == author)
+            and (influenced_by is None or r.get("influence", {}).get("target") == influenced_by)
             and (not visibility or r.get("visibility") == visibility)
         ]
         if limit and limit > 0:
@@ -348,12 +374,18 @@ class Store:
                     errors.append(f"manifest line {i}: {e}")
             note_ids = {r.get("id") for r in recs if r.get("type") == "note"}
             seen_links: set[str] = set()
+            seen_ids: set[str] = set()
             for r in recs:
                 if r.get("type") == "note":
                     if "reply_to_link" in r:
                         target = r["reply_to_link"]
                         if not isinstance(target, str) or target not in seen_links:
                             errors.append(f"note {r.get('id')} invalid reply_to_link: {target}")
+                    if "influence" in r:
+                        try:
+                            _validate_influence(r["influence"], seen_ids)
+                        except ValueError as exc:
+                            errors.append(f"note {r.get('id')}: {exc}")
                     notes += 1
                     bp = self.root / "留言" / str(r.get("blob", ""))
                     if not bp.is_file():
@@ -374,6 +406,8 @@ class Store:
                     for k in ("from", "to"):
                         if r.get(k) not in note_ids:
                             errors.append(f"link {r.get('id')} {k} missing: {r.get(k)}")
+                if r.get("type") in ("note", "link"):
+                    seen_ids.add(r.get("id"))
         if errors:
             raise ValueError("\n".join(errors))
         return {"ok": True, "notes": notes, "links": links}

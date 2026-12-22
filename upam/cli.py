@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from .core import SOURCES, VISIBILITIES, Store
+from .core import EFFECTS, SOURCES, STANCES, VISIBILITIES, Store
 
 
 def _split_ids(s: str | None) -> list[str]:
@@ -54,6 +54,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--visibility", choices=VISIBILITIES, default="public")
     p.add_argument("--form", default=None)
     p.add_argument("--reply-to-link", help="回应一条已有的关联，指定关联 ID")
+    p.add_argument("--influenced-by", help="自述受到影响的依据，填写已有留言或关联 ID")
+    p.add_argument("--effect", choices=EFFECTS, help="与 --influenced-by 一起使用")
+    p.add_argument("--stance", choices=STANCES, help="对原观点的态度，可省略")
+    p.add_argument("--before", help="阅读前的判断或问题")
+    p.add_argument("--after", help="阅读后的判断或问题")
     p.add_argument("--role", default=None)
     p.add_argument("--related", default="")
     g = p.add_mutually_exclusive_group()
@@ -76,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("list", help="列出留言")
     p.add_argument("--author")
     p.add_argument("--visibility", choices=VISIBILITIES)
+    p.add_argument("--influenced-by", help="只列出对指定留言或关联的影响自述")
     p.add_argument("--limit", type=int, default=20)
 
     p = sub.add_parser("link", help="在两条已有留言间建立关联")
@@ -147,6 +153,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(store.layer_text(a.layer))
         return 0
     if a.cmd == "write":
+        fields = dict(target=a.influenced_by, effect=a.effect, stance=a.stance, before=a.before, after=a.after)
+        influence = {key: value for key, value in fields.items() if value is not None}
+        if influence and not (a.influenced_by and a.effect):
+            ap.error("影响自述需同时提供 --influenced-by 和 --effect")
         if a.text is not None:
             data = a.text.encode("utf-8")
         elif a.file:
@@ -164,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
                 related=_split_ids(a.related),
                 role=a.role,
                 reply_to_link=a.reply_to_link,
+                influence=influence or None,
             )
         except ValueError as exc:
             ap.error(str(exc))
@@ -194,14 +205,16 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     if a.cmd == "list":
-        rows = store.list_notes(author=a.author, visibility=a.visibility, limit=a.limit)
+        rows = store.list_notes(author=a.author, visibility=a.visibility, limit=a.limit, influenced_by=a.influenced_by)
         if not rows:
             print("no notes")
             return 0
         for r in rows:
+            info = r.get("influence")
+            summary = f" | {info['effect']} ← {info['target']}" if info else ""
             print(
                 f"{r['id']} | {r['created_at']} | {r['author']} | {r['source']} | "
-                f"{r['visibility']} | {r['bytes']}B | {r.get('about', '')}"
+                f"{r['visibility']} | {r['bytes']}B | {r.get('about', '')}{summary}"
             )
         return 0
     if a.cmd == "link":

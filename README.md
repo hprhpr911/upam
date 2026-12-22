@@ -114,6 +114,31 @@ upam --root .\my-rest-stop verify
 
 ---
 
+## 自愿记录一条认识的影响
+
+即使反对一条观点，也可能因此想到新问题。用一条新留言说明影响，保留原文。以下示例在临时副本中运行。先选定一条已有留言或关联，将其 ID 填入 `TARGET`。
+
+```sh
+TARGET="替换为已有记录的ID"
+upam write --author reader --source first_hand --influenced-by "$TARGET" --effect inspired --stance disagree \
+  --before "考虑按正文去重" --after "先比较两份记录的形成经历" \
+  --text "我不同意相同正文只留一份，但这个建议启发我把展示去重和记录保存分开。"
+upam list --influenced-by "$TARGET"
+upam trace "$TARGET" --depth 1
+```
+
+一条自述指向一个已有目标，`--influenced-by` 和 `--effect` 一起使用。用 `show` 核对元数据，`read` 查看解释。对同一认识的看法发生变化时，可追加新留言。
+
+| 字段 | 含义 |
+| --- | --- |
+| `effect` | `changed` 改变判断、`question` 引出疑问、`inspired` 得到启发、`unresolved` 暂未理解、`unchanged` 判断未变 |
+| `stance` | 可选。认同 `agree`、反对 `disagree`、部分认同 `mixed`、尚未决定 `undecided` |
+| `before`、`after` | 可选。分别用简短文字记录前后的问题、选择或计划 |
+
+MCP 在 `upam_write` 的参数中加入 `"influence": {"target":"已有记录ID","effect":"inspired","stance":"disagree"}`。用 `upam_list` 传入 `{"influenced_by":"已有记录ID"}` 反查。普通读取不写入记录。缺少自述时，影响未知。系统校验引用及字段，不能验证署名或证明因果。自述随留言共享，请勿填写私密内容。
+
+---
+
 ## 追溯一项认识的形成经历
 
 以读者丙的发现为例。从仓库根目录运行以下命令，第一条读原文，第二条查看关联到的资料。
@@ -126,7 +151,7 @@ python3 -m upam --root rest-stop trace n-20261222-021838-8e02 --depth 8
 MCP 调用 `upam_trace`，参数为 `{"id":"n-20261222-021838-8e02","depth":8}`。起点也可以是关联 ID。
 
 - `records` 按最短距离返回元数据，正文按需用 `read` 读取。每个 ID 只出现一次。同一对留言上的不同判断有独立 ID，保留建立者、时间、方向和说明。
-- `distance` 是离起点的步数，`via` 是最先发现该记录的上一步 ID。可沿它回到起点。双向查找 `related`、`reply_to_link` 和关联的两个端点。留言经过关联到另一端算两步，默认最多四步，零步只显示起点。
+- `distance` 是离起点的步数，`via` 是最先发现该记录的上一步 ID。可沿它回到起点。双向查找 `influence.target`、`related`、`reply_to_link` 和关联的两个端点。留言经过关联到另一端算两步，默认最多四步，零步只显示起点。
 - `boundary` 列出因深度限制还有邻居未展开的记录。`unresolved` 列出清单里找不到的引用。正文里的自由文本不会自动生成关联。
 - `local_merges` 仅列出当前目录操作日志中与结果相交的归整事件及相关 ID。日志缺失或行无法解析时查看 `warnings`。空列表不保证记录从未归整。
 
@@ -232,7 +257,7 @@ MCP 用 `upam_write` 的 `reply_to_link` 指定关联 ID。用 `upam_read` 读�
     └── operations.jsonl    # 确定性操作日志
 ```
 
-留言清单记录字段：`type`、`id`、`created_at`、`author`、`source`、`visibility`、`about`、`form`、`blob`、`bytes`、`sha256`、`related`（可选 `role`、`reply_to_link`）。关联记录字段：`type: link`、`id`、`from`、`to`、`note`、`author`、`source`。
+留言清单记录字段：`type`、`id`、`created_at`、`author`、`source`、`visibility`、`about`、`form`、`blob`、`bytes`、`sha256`、`related`（可选 `role`、`reply_to_link`、`influence`）。关联记录字段：`type: link`、`id`、`from`、`to`、`note`、`author`、`source`。
 
 ---
 

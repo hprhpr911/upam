@@ -21,6 +21,8 @@ def trace(records: list[dict], log: Path, start: str, depth: int = 4) -> dict:
             refs = [row["from"], row["to"]]
         else:
             refs = list(row.get("related", []))
+            if "influence" in row:
+                refs.append(row["influence"]["target"])
             if "reply_to_link" in row:
                 refs.append(row["reply_to_link"])
         for ref in refs:
