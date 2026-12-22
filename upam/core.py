@@ -215,6 +215,13 @@ class Store:
             recs = recs[:limit]
         return recs
 
+    def links_for(self, note_id: str) -> list[dict]:
+        """Return explicit links in either direction, preserving manifest order."""
+        return [
+            row for row in self.records()
+            if row.get("type") == "link" and note_id in (row.get("from"), row.get("to"))
+        ]
+
     def add_link(self, from_id: str, to_id: str, *, author: str, note: str = "", source: str = "unknown") -> dict:
         note_ids = {r.get("id") for r in self.records() if r.get("type") == "note"}
         for x in (from_id, to_id):

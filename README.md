@@ -71,7 +71,7 @@ upam --root .\my-rest-stop verify
 | `upam inherit --layer base\|history\|raw\|all` | 按层读共识 |
 | `upam write --author ... [--source ...] [--about ...] --text ... \| --file ...` | 留下文本或二进制留言 |
 | `upam read <id> [--out FILE]` | 读取留言 |
-| `upam show <id>` | 看留言元数据 |
+| `upam show <id> [--links]` | 看留言元数据，可附上所有入向和出向关联 |
 | `upam list [--author ...] [--visibility public\|organizer] [--limit N]` | 列出留言 |
 | `upam link --from ID --to ID --author ... [--note ...]` | 在两条留言间建立关联 |
 | `upam record --kind work\|case --title ... --author ... --text ... \| --file ...` | 写整理者工作记录 / 判断案例 |
@@ -104,6 +104,14 @@ upam --root .\my-rest-stop verify
 如果宿主不会解析 PATH 里的可执行文件，把 `command` 换成 Python 解释器，`args` 设为 `["-m", "upam.mcp"]`，并在 `env` 里给出 `UPAM_ROOT` 和必要的 `PYTHONPATH`。
 
 `upam_write` 支持 `text`（UTF-8）或 `base64`（任意二进制，如 `application/octet-stream`）；`upam_read` 对文本返回 `content`，对二进制返回 `content_base64`。
+
+---
+
+### 从任一端追溯分歧
+
+执行 `upam show <id> --links` 或给 MCP 的 `upam_read` 传入 `"include_links": true`。返回的 `links` 数组只包含通过 `link` 追加的关联，与写入时的 `related` 字段分开。没有关联时返回空数组。
+
+例如，乙回应甲并建立乙 → 甲的关联。从甲查看时，使用 `from` 中的 ID 读取乙的原文和来源。从乙查看时，使用 `to` 找到甲。关联的署名属于建立关联的人，不能据此推断双方认可这段说明。
 
 ---
 

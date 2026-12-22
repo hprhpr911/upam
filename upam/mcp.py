@@ -43,7 +43,14 @@ TOOLS = [
     {
         "name": "upam_read",
         "description": "按 id 读取一条留言；文本返回 content，二进制返回 content_base64，同时附完整元数据。",
-        "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "include_links": {"type": "boolean", "description": "返回双向关联记录 links，保留原方向"},
+            },
+            "required": ["id"],
+        },
     },
     {
         "name": "upam_list",
@@ -122,6 +129,8 @@ def call_tool(store: Store, name: str, args: dict) -> str:
     if name == "upam_read":
         rec, data = store.read_note(str(args.get("id") or ""))
         out: dict = {"meta": rec}
+        if args.get("include_links") is True:
+            out["links"] = store.links_for(rec["id"])
         if str(rec.get("form", "")).startswith("text/"):
             try:
                 out["content"] = data.decode("utf-8")

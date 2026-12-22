@@ -49,6 +49,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("show", help="查看留言元数据")
     p.add_argument("id")
 
+    p.add_argument("--links", action="store_true", help="包含指向和来自此留言的关联记录")
+
     p = sub.add_parser("list", help="列出留言")
     p.add_argument("--author")
     p.add_argument("--visibility", choices=VISIBILITIES)
@@ -131,7 +133,10 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.buffer.flush()
         return 0
     if a.cmd == "show":
-        print(json.dumps(store.find(a.id), ensure_ascii=False, indent=2))
+        rec = store.find(a.id)
+        if a.links:
+            rec["links"] = store.links_for(a.id)
+        print(json.dumps(rec, ensure_ascii=False, indent=2))
         return 0
     if a.cmd == "list":
         rows = store.list_notes(author=a.author, visibility=a.visibility, limit=a.limit)

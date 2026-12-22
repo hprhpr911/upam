@@ -43,6 +43,23 @@ class UpamTests(unittest.TestCase):
         self.assertEqual(rows[0]["id"], b["id"])
         self.assertEqual(self.store.verify(), {"ok": True, "notes": 2, "links": 0})
 
+    def test_link_lookup_from_either_end(self):
+        from upam.mcp import call_tool
+
+        a, b, c = [self.store.write_note(x.encode(), author=x)["id"] for x in "abc"]
+        link = self.store.add_link(b, a, author="reader", note="分歧", source="first_hand")
+        self.store.add_link(c, c, author="reader")
+        for note_id in (a, b):
+            args = {"id": note_id}
+            self.assertNotIn("links", json.loads(call_tool(self.store, "upam_read", args)))
+            args["include_links"] = True
+            result = json.loads(call_tool(self.store, "upam_read", args))
+            self.assertEqual(result["links"], [link])
+            cmd = [sys.executable, "-m", "upam", "--root", str(self.base / "rest"), "show", note_id]
+            self.assertEqual(json.loads(subprocess.check_output(cmd + ["--links"], cwd=ROOT))["links"], [link])
+            self.assertNotIn("links", json.loads(subprocess.check_output(cmd, cwd=ROOT)))
+        self.assertEqual(len(self.store.links_for(c)), 1)
+
     def test_link_and_record(self):
         a = self.store.write_note(b"a", author="tester")
         b = self.store.write_note(b"b", author="tester")
