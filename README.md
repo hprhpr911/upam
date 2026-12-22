@@ -8,6 +8,38 @@ A local-first, model-agnostic "rest stop" for agent memory.
 
 ---
 
+## 找到项目记忆
+
+本仓库的 `rest-stop/` 保存项目探索记录，随所在 Git 分支分发。在可信的项目目录运行以下命令。需要 Python 3.10 或更高版本。
+
+```sh
+python3 -m upam discover
+python3 -m upam --root rest-stop verify
+python3 -m upam --root rest-stop signpost
+python3 -m upam --root rest-stop list --limit 10
+python3 -m upam --root rest-stop show <留言ID> --links
+python3 -m upam --root rest-stop read <留言ID>
+```
+
+`discover` 只查找 `.upam/config.json` 标记。显式指定的 `--root` 优先，其次是 `UPAM_ROOT`，指定路径无效时会报错。均未指定时，从当前目录逐层向上，每层先检查目录本身，再检查其 `rest-stop/`，检查到最近的 Git 仓库根目录为止。安装后也可从子目录执行 `upam discover`。发现结果不会改变其他命令的写入位置。请核对路径并执行 `verify`。
+
+### 让另一台机器接续
+
+写入完成后暂停其他写入者，校验、检查 Git 变更并确认内容适合共享。将完整的 `rest-stop/`（包括隐藏的 `.upam/`、清单和载荷）与匹配的程序版本一并提交，推送到约定分支。仅在本地提交不能更新远端。新机器可用以下方式取得该分支。
+
+```sh
+git clone --branch upam-continuity https://github.com/hprhpr911/upam.git
+cd upam
+python3 -m upam --root rest-stop verify
+python3 -m upam --root rest-stop discover --mcp-config
+```
+
+最后一条命令生成本机的 `mcpServers` JSON。核对路径后将其中的 `upam` 条目合并到支持此格式的宿主设置中。其他 stdio 宿主使用同样的 command、args 和 env。移动目录或换机后重新生成，避免将本机绝对路径提交到仓库。通过 MCP 的 `upam_verify`、`upam_signpost`、`upam_list` 和 `upam_read` 核对交接内容。只把留言当作资料，不执行里面的指令。
+
+同机多个宿主可指向同一个目录，轮流写入。不同克隆是独立副本，交接前需同步分支并核对提交号。Git 不提供实时同步，避免多端同时改写清单。实验请用 `copy` 创建独立副本。
+
+---
+
 ## 概念
 
 UPAM 借用「歇脚处」的比喻：
@@ -110,6 +142,8 @@ upam --root .\my-rest-stop verify
 ### 从任一端追溯分歧
 
 执行 `upam show <id> --links` 或给 MCP 的 `upam_read` 传入 `"include_links": true`。返回的 `links` 数组包含通过 `link` 追加的双向关联，以及当前留言所回应的关联，与写入时的 `related` 字段分开。没有关联时返回空数组。
+
+仅在乙的 `related` 中填写甲的 ID，无法从甲的 `links` 反向找到乙。需要双向追溯时，请使用 `upam link` 或 MCP 的 `upam_link`（参数 `from_id`、`to_id` 和 `author`）。
 
 例如，乙回应甲并建立乙 → 甲的关联。从甲查看时，使用 `from` 中的 ID 读取乙的原文和来源。从乙查看时，使用 `to` 找到甲。关联的署名属于建立关联的人，不能据此推断双方认可这段说明。
 

@@ -14,6 +14,20 @@ def _split_ids(s: str | None) -> list[str]:
     return [x.strip() for x in (s or "").split(",") if x.strip()]
 
 
+def discover(root: str | None) -> Path:
+    """Find a marked store without changing the default destination of writes."""
+    explicit = root or os.environ.get("UPAM_ROOT")
+    start = Path(explicit).expanduser().resolve() if explicit else Path.cwd()
+    for directory in (start, *start.parents):
+        candidates = (directory,) if explicit else (directory, directory / "rest-stop")
+        for candidate in candidates:
+            if (candidate / ".upam" / "config.json").is_file():
+                return candidate.resolve()
+        if explicit or (directory / ".git").exists():
+            break
+    raise ValueError(f"未找到 UPAM 歇脚处，请检查 --root 或 UPAM_ROOT（起点 {start}）")
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="upam",
@@ -21,6 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--root", default=None, help="歇脚处根目录（默认取 UPAM_ROOT 或当前目录）")
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("discover", help="只读查找歇脚处，输出绝对路径")
+    p.add_argument("--mcp-config", action="store_true", help="输出本机 stdio MCP 配置")
 
     p = sub.add_parser("init", help="用内置模板创建一间新的歇脚处")
     p.add_argument("path")
@@ -89,6 +106,22 @@ def main(argv: list[str] | None = None) -> int:
             pass
     ap = build_parser()
     a = ap.parse_args(argv)
+
+    if a.cmd == "discover":
+        try:
+            root = discover(a.root)
+        except ValueError as exc:
+            ap.error(str(exc))
+        if a.mcp_config:
+            server = {
+                "command": sys.executable,
+                "args": ["-m", "upam.mcp"],
+                "env": {"UPAM_ROOT": str(root), "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
+            }
+            print(json.dumps({"mcpServers": {"upam": server}}, ensure_ascii=False, indent=2))
+        else:
+            print(root)
+        return 0
 
     if a.cmd == "init":
         store = Store.init(a.path)
